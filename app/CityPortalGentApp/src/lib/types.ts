@@ -299,6 +299,26 @@ export const busynessLabel: Record<Busyness, string> = {
   onbekend: 'Geen meting',
 }
 
+/** Een drukke plek van vandaag. "top": een van de populairste van de dag; "drempel": boven de drempel. */
+export interface Hotspot {
+  id: string
+  name: string
+  lat: number
+  lon: number
+  /** Geïnteresseerd plus gaan, opgeteld over de evenementen op deze plek; bepaalt de grootte. */
+  interest: number
+  kind: 'top' | 'drempel'
+  rank: number
+  events: { id: string; name: string; interest: number; startsAtUtc?: string | null; isHappeningNow: boolean }[]
+}
+
+export interface HotspotsResponse {
+  date: string
+  hotspots: Hotspot[]
+  /** False zolang de server nog plaatsen aan het opzoeken is; vraag dan even later opnieuw. */
+  complete: boolean
+}
+
 export interface GentEvent {
   id: string
   url: string

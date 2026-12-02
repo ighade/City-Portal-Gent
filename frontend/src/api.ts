@@ -1,4 +1,4 @@
-import type { AdminEvent, AdminParking, AdminUser, AuditEntry, StaleParking, ManualEventInput, EzParkRequest, FriendMe, FriendSessionInfo, FriendsOverview, GentEvent, GentEventDetail, EzParkResult, GeoJsonCollection, ManualParkingRate, Meta, Parking, Point, RoutePlanRequest, RoutePlanResult, Stats, StreetTariffAdmin, SyncRun, TransitRouteRequest, TransitRouteResult, TransitDeparturesResult, TransitStop, Trend, ChatConversation } from './types'
+import type { AdminEvent, AdminParking, AdminUser, AuditEntry, StaleParking, ManualEventInput, EzParkRequest, FriendMe, FriendSessionInfo, FriendsOverview, GentEvent, GentEventDetail, HotspotsResponse, EzParkResult, GeoJsonCollection, ManualParkingRate, Meta, Parking, Point, RoutePlanRequest, RoutePlanResult, Stats, StreetTariffAdmin, SyncRun, TransitRouteRequest, TransitRouteResult, TransitDeparturesResult, TransitStop, Trend, ChatConversation } from './types'
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -122,6 +122,7 @@ export const api = {
   },
   events: () => call<GentEvent[]>('GET', '/api/events'),
   event: (id: string) => call<GentEventDetail>('GET', `/api/events/${encodeURIComponent(id)}`),
+  hotspots: (date?: string) => call<HotspotsResponse>('GET', date ? `/api/hotspots?date=${date}` : '/api/hotspots'),
   meta: () => call<Meta>('GET', '/api/meta'),
 
   /** De vriendenservice: alles hier vraagt een aanmelding (cookie), behalve register en login. */

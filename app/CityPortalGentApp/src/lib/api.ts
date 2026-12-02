@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
-import type { ChatConversation, EzParkRequest, FriendMe, FriendSessionInfo, FriendsOverview, GentEvent, GentEventDetail, EzParkResult, GeoJsonCollection, Meta, Parking, Point, RoutePlanRequest, RoutePlanResult, Stats, TransitRouteRequest, TransitDeparturesResult, TransitRouteResult, TransitStop, Trend } from './types'
+import type { ChatConversation, EzParkRequest, FriendMe, FriendSessionInfo, FriendsOverview, GentEvent, GentEventDetail, HotspotsResponse, EzParkResult, GeoJsonCollection, Meta, Parking, Point, RoutePlanRequest, RoutePlanResult, Stats, TransitRouteRequest, TransitDeparturesResult, TransitRouteResult, TransitStop, Trend } from './types'
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -229,6 +229,7 @@ export const api = {
     route: (payload: TransitRouteRequest) => call<TransitRouteResult>('POST', '/api/transit/route', payload),
   },
   events: () => call<GentEvent[]>('GET', '/api/events').then((list) => list.map(withLiveState)),
+  hotspots: (date?: string) => call<HotspotsResponse>('GET', date ? `/api/hotspots?date=${date}` : '/api/hotspots'),
   event: (id: string) => call<GentEventDetail>('GET', `/api/events/${encodeURIComponent(id)}`).then((d) => ({ ...d, event: withLiveState(d.event) })),
   meta: () => call<Meta>('GET', '/api/meta'),
 

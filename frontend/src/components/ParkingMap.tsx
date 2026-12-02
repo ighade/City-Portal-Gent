@@ -14,7 +14,7 @@ import { RENTAL_BIKE_ICONS } from '../rentalBikes'
 import type { RentalBike } from '../rentalBikes'
 import type { ChargingStation } from '../chargingStations'
 import { busyness, busynessLabel, kindLabel } from '../types'
-import type { EzParkLeg, Friend, GentEvent, Parking, TransitStop } from '../types'
+import type { EzParkLeg, Friend, GentEvent, Hotspot, Parking, TransitStop } from '../types'
 import { KINDS, isOpenEnded } from '../roadworks'
 import type { Work } from '../roadworks'
 
@@ -61,6 +61,8 @@ interface Props {
   onEzParkPick?: (slug: string) => void
   /** Evenementen als kalenderspeld; hoveren toont de kaart, klikken meldt het evenement. */
   events?: MapEvent[]
+  /** Drukke plekken per dag: een gekleurde, pulserende cirkel waarvan de grootte het aantal mensen volgt. */
+  hotspots?: Hotspot[]
   /** Vrienden met een gedeelde locatie, getekend met hun profielfoto. */
   friends?: Friend[]
   onEventPick?: (event: MapEvent) => void
@@ -105,7 +107,7 @@ export function textOn(hex?: string) {
 /** OV-haltes verschijnen pas vanaf dit zoomniveau. */
 const STOP_MIN_ZOOM = 15
 
-export function ParkingMap({ parkings, basemap, showLez, selected, onSelect, route, onMapClick, ezpark, bluePins, hoverInfo, onEzParkPick, events, onEventPick, friends, rentalBikes, selectedRentalBikeId, onRentalBikeSelect, chargingStations, selectedChargingId, onChargingSelect, transitStops, selectedStopId, onStopSelect, works }: Props) {
+export function ParkingMap({ parkings, basemap, showLez, selected, onSelect, route, onMapClick, ezpark, bluePins, hoverInfo, onEzParkPick, events, onEventPick, hotspots, friends, rentalBikes, selectedRentalBikeId, onRentalBikeSelect, chargingStations, selectedChargingId, onChargingSelect, transitStops, selectedStopId, onStopSelect, works }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const layer = useRef<L.LayerGroup | null>(null)
@@ -429,6 +431,27 @@ export function ParkingMap({ parkings, basemap, showLez, selected, onSelect, rou
       eventLayer.current = null
     }
   }, [events])
+
+  // Hotspots: onder de evenementspelden, zodat die klikbaar blijven.
+  useEffect(() => {
+    const m = map.current
+    if (!m || !hotspots?.length) return
+    const group = L.layerGroup().addTo(m)
+    for (const h of hotspots) {
+      const size = hotspotSize(h.interest)
+      L.marker([h.lat, h.lon], {
+        zIndexOffset: -1000,
+        interactive: false,
+        icon: L.divIcon({
+          className: '',
+          html: `<span class="hotspot hotspot-${h.kind}" style="width:${size}px;height:${size}px"></span>`,
+          iconSize: [size, size],
+          iconAnchor: [size / 2, size / 2],
+        }),
+      }).addTo(group)
+    }
+    return () => { group.remove() }
+  }, [hotspots])
 
   // Vrienden met profielfoto; offline vrienden tonen hoe lang geleden hun locatie was.
   useEffect(() => {
@@ -806,6 +829,11 @@ function occupancyBar(available: number, capacity: number): string {
     </div>
     <span style="white-space:nowrap">${available.toLocaleString('nl-BE')} vrij van ${capacity.toLocaleString('nl-BE')}</span>
   </div>`
+}
+
+/** Diameter van de cirkel in pixels: de oppervlakte volgt ongeveer het aantal mensen, tussen 44 en 140 px. */
+function hotspotSize(interest: number): number {
+  return Math.round(Math.min(140, Math.max(44, 20 + Math.sqrt(interest) * 5)))
 }
 
 function escape(s: string): string {

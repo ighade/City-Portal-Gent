@@ -258,6 +258,11 @@ public class EventPlaceEntity
 {
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+    /// <summary>Gevonden door <c>Hotspots</c>, de eerste keer dat de plaats in een hotspot kon meetellen.</summary>
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    /// <summary>Wanneer we de plaats voor het laatst zochten; bij een mislukte zoekactie wordt pas na een week opnieuw gezocht.</summary>
+    public DateTime? GeocodedAtUtc { get; set; }
     public List<EventEntity> Events { get; set; } = [];
 }
 

@@ -5,7 +5,7 @@ import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Camera, GeoJSONSource, Layer, Map as MapView, ViewAnnotation } from '@maplibre/maplibre-react-native'
 import type { CameraRef } from '@maplibre/maplibre-react-native'
 
-import { BluePin, ChargingPin, DotLabel, EventPin, ParkingPin, PinMarker } from '@/components/MapPins'
+import { BluePin, ChargingPin, DotLabel, EventPin, HotspotPin, ParkingPin, PinMarker } from '@/components/MapPins'
 import { LineBadgeLayer, RentalBikeLayer } from '@/components/MapSymbolLayers'
 import type { LineBadgeItem } from '@/components/MapSymbolLayers'
 import { MapLine } from '@/components/MapLine'
@@ -21,7 +21,7 @@ import type { Region } from '@/lib/map'
 import type { RentalBike } from '@/lib/rentalBikes'
 import type { ChargingStation } from '@/lib/chargingStations'
 import { kindLabel } from '@/lib/types'
-import type { Friend, GentEvent, Parking, TransitStop } from '@/lib/types'
+import type { Friend, GentEvent, Hotspot, Parking, TransitStop } from '@/lib/types'
 
 interface RoutePoint {
   lat: number
@@ -63,6 +63,8 @@ interface Props {
   hoverInfo?: boolean
   onEzParkPick?: (slug: string) => void
   events?: MapEvent[]
+  /** Drukke plekken van vandaag; grootte volgt het aantal mensen, rood is top, oranje boven de drempel. */
+  hotspots?: Hotspot[]
   friends?: Friend[]
   onEventPick?: (event: MapEvent) => void
   rentalBikes?: RentalBike[]
@@ -119,6 +121,21 @@ function ParkingCallout({ p, withLink }: { p: Parking; withLink: boolean }) {
   )
 }
 
+function HotspotCallout({ hotspot: h, borderColor }: { hotspot: Hotspot; borderColor: string }) {
+  const label = h.kind === 'top' ? `Hotspot #${h.rank} van de dag` : 'Drukke plek'
+  return (
+    <View style={[styles.callout, { borderColor, minWidth: 200, maxWidth: 260 }]}>
+      <Txt variant="strong" style={{ color: '#111827' }}>{h.name}</Txt>
+      <Txt variant="smallMuted" style={{ color: '#6b7280' }}>{`${label} · ${h.interest} geïnteresseerd of gaand`}</Txt>
+      {h.events.slice(0, 4).map((e) => (
+        <Txt key={e.id} variant="small" numberOfLines={1} style={{ color: '#111827', marginTop: 2 }}>
+          {`${e.name} · ${e.interest}${e.isHappeningNow ? ' · nu bezig' : ''}`}
+        </Txt>
+      ))}
+    </View>
+  )
+}
+
 type LezCollection = Awaited<ReturnType<typeof api.lez>>
 
 /** OV-haltes verschijnen pas als de kaart ver genoeg ingezoomd is (ongeveer zoomniveau 15). */
@@ -136,6 +153,7 @@ export function ParkingMap({
   hoverInfo,
   onEzParkPick,
   events,
+  hotspots,
   onEventPick,
   eventSheetTop,
   friends,
@@ -507,6 +525,26 @@ export function ParkingMap({
             <LineBadgeLayer badges={lineBadges} dark={p.scheme === 'dark'} />
           </>
         )}
+
+        {/* Grote eerst, zodat een kleine hotspot nooit onder een grote verdwijnt. */}
+        {[...(hotspots ?? [])].sort((a, b) => b.interest - a.interest).map((h) => {
+          const key = `hotspot-${h.id}`
+          return (
+            <PinMarker
+              key={key}
+              id={key}
+              lat={h.lat}
+              lon={h.lon}
+              open={openKey === key}
+              callout={<HotspotCallout hotspot={h} borderColor={p.border} />}
+              onPress={() => {
+                markerPressAt.current = Date.now()
+                setOpenKey(key)
+              }}>
+              <HotspotPin kind={h.kind} interest={h.interest} />
+            </PinMarker>
+          )
+        })}
 
         {clusters.map((c, ci) => (
           <PinMarker

@@ -26,6 +26,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public FakeGent Gent { get; } = new();
     public StubHandler Ors { get; } = new();
     public StubHandler Social { get; } = new();
+    public StubHandler Geo { get; } = new();
     public StubHandler Transit { get; } = new();
     public StubHandler CityPage { get; } = new();
 
@@ -64,6 +65,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["RoutePlanner:ApiKey"] = "",
             ["Socialfetch:BaseUrl"] = "http://social.test",
             ["Socialfetch:ApiKey"] = "test-key",
+            ["Hotspots:GeocodePauseMs"] = "0",
             ["Transit:TripUpdatesUrl"] = "http://transit.test/trip-update",
             ["Transit:AlertsUrl"] = "http://transit.test/alert",
             ["TransitImport:Enabled"] = "false",
@@ -77,6 +79,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddHttpClient<GentOpenData>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Gent));
             services.AddHttpClient<RoutePlanner>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Ors));
             services.AddHttpClient<EventDescriptions>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Social));
+            services.AddHttpClient<Hotspots>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Geo));
             services.AddHttpClient<CityRateSync>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(CityPage));
             services.AddHttpClient<TransitService>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Transit));
         });

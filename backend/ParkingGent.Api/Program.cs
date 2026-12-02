@@ -29,6 +29,7 @@ builder.Services.PostConfigure<TransitOptions>(o =>
     if (string.IsNullOrWhiteSpace(o.SubscriptionKey)) o.SubscriptionKey = builder.Configuration["Ocp-Apim-Subscription-Key"];
 });
 builder.Services.Configure<SocialfetchOptions>(builder.Configuration.GetSection(SocialfetchOptions.SectionName));
+builder.Services.Configure<HotspotOptions>(builder.Configuration.GetSection(HotspotOptions.SectionName));
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -117,6 +118,7 @@ builder.Services.AddSingleton<TransitRealtimeFeed>();
 builder.Services.AddScoped<TransitDepartures>();
 
 builder.Services.AddHttpClient<EventDescriptions>(c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient<Hotspots>(c => c.Timeout = TimeSpan.FromSeconds(8));
 
 builder.Services.AddSingleton<BicycleLocations>();
 builder.Services.AddSingleton<LowEmissionZone>();
@@ -169,6 +171,7 @@ builder.Services.AddOutputCache(o =>
     o.AddPolicy("lang", p => p.Expire(TimeSpan.FromMinutes(30)).SetVaryByQuery("days"));
     o.AddPolicy("plaats", p => p.Expire(TimeSpan.FromHours(12)).SetVaryByQuery("q"));
     o.AddPolicy("events", p => p.Expire(TimeSpan.FromMinutes(30)).SetVaryByQuery("days").Tag("events"));
+    o.AddPolicy("hotspots", p => p.Expire(TimeSpan.FromMinutes(10)).SetVaryByQuery("date").Tag("events"));
 });
 
 builder.Services.AddHealthChecks()

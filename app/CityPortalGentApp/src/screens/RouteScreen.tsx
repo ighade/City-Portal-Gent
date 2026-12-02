@@ -32,7 +32,7 @@ import { distanceMeters, fetchRentalBikes, openRentalBike, rentalCostLabel } fro
 import type { RentalBike } from '@/lib/rentalBikes'
 import { GENT_CENTER } from '@/lib/map'
 import { transitFareLabel } from '@/lib/fare'
-import type { EzParkLeg, Friend, GentEvent, RoutePlanResult, TransitRouteResult, TransitStop } from '@/lib/types'
+import type { EzParkLeg, Friend, GentEvent, Hotspot, RoutePlanResult, TransitRouteResult, TransitStop } from '@/lib/types'
 
 type Mode = 'foot' | 'bike' | 'car' | 'transit'
 
@@ -127,6 +127,7 @@ export function RouteScreen() {
     return carParkings.filter((c) => !proposed.has(c.slug))
   }, [carParkings, ezOverlay])
   const weekEvents = useWeekEvents()
+  const hotspots = useHotspots()
   const friendsOnMap = useFriendsOnMap()
   const submit = useRef<() => void>(() => undefined)
   const endSelection = useRef<(target: RoutePoint | string) => void>(() => undefined)
@@ -485,6 +486,7 @@ export function RouteScreen() {
           selected={null}
           hoverInfo
           events={weekEvents}
+          hotspots={hotspots}
           friends={friendsOnMap}
           onEventPick={pickEvent}
           onUserPosition={onUserPosition}
@@ -714,6 +716,33 @@ function useFriendsOnMap(): Friend[] {
   }, [])
 
   return friends
+}
+
+/** De hotspots van vandaag. Zoekt de server nog plaatsen op, dan vragen we na een paar seconden opnieuw. */
+function useHotspots(): Hotspot[] {
+  const [items, setItems] = useState<Hotspot[]>([])
+
+  useEffect(() => {
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const load = async (attempt: number) => {
+      try {
+        const res = await api.hotspots()
+        if (cancelled) return
+        setItems(res.hotspots)
+        if (!res.complete && attempt < 6) timer = setTimeout(() => void load(attempt + 1), 5000)
+      } catch {
+        // Zonder hotspots blijft de kaart gewoon werken.
+      }
+    }
+    void load(0)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [])
+
+  return items
 }
 
 /** Evenementen van de komende 7 dagen, met coördinaat uit de Vlaamse geolocatie (onthouden in AsyncStorage). */

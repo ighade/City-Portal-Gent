@@ -15,7 +15,7 @@ import { GENT_BOUNDS, GENT_CENTER } from '../leaflet'
 import { useRouteInputs } from '../components/RouteInputs'
 import type { RoutePoint } from '../components/RouteInputs'
 import { useApp } from '../context/AppContext'
-import type { EzParkLeg, Friend, GentEvent, RoutePlanResult, TransitRouteResult, TransitStop } from '../types'
+import type { EzParkLeg, Friend, GentEvent, Hotspot, RoutePlanResult, TransitRouteResult, TransitStop } from '../types'
 import { TransitDeparturesPanel } from '../components/TransitDepartures'
 import { TransitLegsOverview } from '../components/TransitLegsOverview'
 import { ChargingStationsPanel } from '../components/ChargingStationsPanel'
@@ -80,6 +80,7 @@ export function RoutePlanner() {
   const [chargingStations, setChargingStations] = useState<ChargingStation[]>([])
   const [chargingSelected, setChargingSelected] = useState<string | null>(null)
   const [showWorks, setShowWorks] = useState(false)
+  const hotspots = useHotspots()
   const [works, setWorks] = useState<Work[] | null>(null)
   const [worksError, setWorksError] = useState<string | null>(null)
   const [worksKinds, setWorksKinds] = useState<Set<WorkKind>>(() => new Set(KIND_ORDER))
@@ -353,6 +354,7 @@ export function RoutePlanner() {
             selected={null}
             hoverInfo
             events={weekEvents}
+            hotspots={hotspots}
             friends={friendsOnMap}
             onEventPick={pickEvent}
             rentalBikes={rentalActive ? nearbyBikes.map((n) => n.bike) : undefined}
@@ -555,6 +557,25 @@ function useFriendsOnMap(): Friend[] {
   }, [])
 
   return friends
+}
+
+/** Hotspots van vandaag en de twee volgende dagen. Zoekt de server nog plaatsen op, dan vragen we later opnieuw. */
+function useHotspots(): Hotspot[] {
+  const [items, setItems] = useState<Hotspot[]>([])
+
+  useEffect(() => {
+    let timer: number | undefined
+    const day = (n: number) => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Brussels' })
+    const load = async (attempt: number) => {
+      const days = await Promise.all([0, 1, 2].map((n) => api.hotspots(day(n)).catch(() => null)))
+      setItems(days.flatMap((d) => d?.hotspots ?? []))
+      if (days.some((d) => d && !d.complete) && attempt < 6) timer = window.setTimeout(() => void load(attempt + 1), 5000)
+    }
+    void load(0)
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  return items
 }
 
 /** Evenementen van de komende 7 dagen, met coördinaat uit de Vlaamse geolocatie (onthouden in localStorage). */

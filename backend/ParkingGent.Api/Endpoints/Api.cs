@@ -41,6 +41,7 @@ public static class Api
         // De lage-emissiezone verandert hooguit eens in de zoveel jaar; die mag lang blijven staan.
         api.MapGet("/lez", LowEmissionZone).CacheOutput("lang");
         api.MapGet("/events", Events).CacheOutput("events");
+        api.MapGet("/hotspots", HotspotsForDay).CacheOutput("hotspots");
         // Zonder uitvoercache: de eerste aanvraag haalt de beschrijving op (1 credit) en bewaart ze.
         api.MapGet("/events/{id}", EventDetail);
         api.MapGet("/event-images/{id}", EventImage);
@@ -488,6 +489,23 @@ public static class Api
             _ => "image/jpeg"
         };
         return Results.File(File.OpenRead(path), type);
+    }
+
+    /// <summary>Hotspots van één dag, standaard vandaag; ?date=jjjj-mm-dd voor een andere dag (gisteren tot negentig dagen vooruit).</summary>
+    private static async Task<IResult> HotspotsForDay(HttpContext http, Hotspots hotspots, string? date, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var today = Hotspots.DayOf(now);
+        var day = today;
+        if (!string.IsNullOrWhiteSpace(date)
+            && (!DateOnly.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out day)
+                || day < today.AddDays(-1) || day > today.AddDays(90)))
+            return Results.BadRequest(new { error = "Geef een datum op als jjjj-mm-dd, van gisteren tot negentig dagen vooruit." });
+
+        var result = await hotspots.ForDayAsync(day, now, ct);
+        // Een antwoord waar nog plaatsen aan ontbreken mag niet in de cache, anders blijft het tien minuten onvolledig.
+        if (!result.Complete && http.Features.Get<IOutputCacheFeature>() is { } cache) cache.Context.AllowCacheStorage = false;
+        return Results.Ok(result);
     }
 
     private static async Task<IResult> EventDetail(string id, AppDbContext db, EventDescriptions descriptions, CancellationToken ct)

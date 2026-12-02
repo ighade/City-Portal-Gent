@@ -124,6 +124,26 @@ export function EventPin({ count }: { count: number }) {
   )
 }
 
+/** Diameter van een hotspot: de oppervlakte volgt ongeveer het aantal mensen, tussen 44 en 120 dp. */
+export const hotspotSize = (interest: number) => Math.round(Math.min(120, Math.max(44, 20 + Math.sqrt(interest) * 4.5)))
+
+/** Een drukke plek: rood voor de populairste van de dag, oranje voor de rest boven de drempel. */
+export function HotspotPin({ kind, interest }: { kind: 'top' | 'drempel'; interest: number }) {
+  const size = hotspotSize(interest)
+  const color = kind === 'top' ? '#ef4444' : '#f59e0b'
+  return (
+    <View
+      style={{
+        width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: `${color}88`, borderWidth: 3, borderColor: color,
+      }}>
+      <Text style={{ color: '#fff', fontSize: 13, fontWeight: '800', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3, textShadowOffset: { width: 0, height: 1 } }}>
+        {interest}
+      </Text>
+    </View>
+  )
+}
+
 /** Vriend met profielfoto; offline krijgt een grijze rand en de tijd erbij. */
 export function FriendPin({ friend }: { friend: Friend }) {
   const pal = usePalette()

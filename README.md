@@ -193,6 +193,7 @@ evenementenbron worden vervangen door vaste nepantwoorden, dus er gaat niets het
 | `GET /api/stats` | de optelsom over wat gemeten wordt |
 | `GET /api/meta` | bron, versheid, aantal bewaarde metingen |
 | `GET /api/events` | evenementen in Gent, ingelezen via `scripts/import-events.sh` |
+| `GET /api/hotspots?date=jjjj-mm-dd` | drukke plekken van een dag (standaard vandaag): evenementen per plek opgeteld (geïnteresseerd + gaan), plekken binnen 250 m samengevoegd. `kind` is `top` (3 populairste) of `drempel` (≥ 100, max 5); `interest` bepaalt de grootte. Coördinaten worden bij de eerste aanvraag opgezocht en bewaard; zolang `complete` false is, ontbreken er nog plekken en wordt het antwoord niet gecachet. Instellingen onder `Hotspots:*` |
 | `GET /api/geojson` | hetzelfde als `application/geo+json` |
 | `GET /api/lez` | de lage-emissiezone als GeoJSON, voor de laag op de kaart |
 | `GET /api/health` | leeft de container (databank) |
@@ -202,6 +203,10 @@ evenementenbron worden vervangen door vaste nepantwoorden, dus er gaat niets het
 | `GET /api/admin/parkings` · `POST /api/admin/parkings` · `PUT/DELETE /api/admin/parkings/{slug}/rate` | handmatige garagetarieven en publieke parkings |
 | `DELETE /api/admin/parkings/{slug}` | alleen een handmatig toegevoegde parking verwijderen |
 | `GET/POST /api/admin/events` · `DELETE /api/admin/events/{id}` | evenementen met alle opgeslagen velden handmatig toevoegen; alleen handmatige evenementen zijn te verwijderen |
+
+De routekaart toont hotspots van vandaag en de twee volgende dagen. Een plek die op meerdere dagen
+voorkomt krijgt één cirkel. De cirkelgrootte volgt het hoogste dagtotaal en is rood als de plek op
+minstens één dag tot de top drie behoort.
 
 De pagina **Beheer** bevat nu twee tariefschermen. Straatzonetarieven passen alleen de bedragen aan;
 de door de stad bepaalde zones en tijdsduren blijven vast. Bij parkingen kan een tarief worden

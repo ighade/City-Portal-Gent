@@ -149,3 +149,30 @@ public sealed class TransitImportOptions
     public string Cron { get; set; } = "0 18 * * *";
     public string TimeZone { get; set; } = "Europe/Brussels";
 }
+
+/// <summary>Wanneer een plek op de kaart een hotspot is; zie <c>Hotspots</c>.</summary>
+public sealed class HotspotOptions
+{
+    public const string SectionName = "Hotspots";
+
+    /// <summary>Geïnteresseerd plus gaan, opgeteld over de evenementen van één plek, vanaf waar het een "drempel"-hotspot is.</summary>
+    public int MinInterested { get; set; } = 100;
+
+    /// <summary>Hoeveel "drempel"-hotspots er per dag maximaal zijn.</summary>
+    public int MaxPerDay { get; set; } = 5;
+
+    /// <summary>Hoeveel populairste hotspots van de dag altijd meetellen, ook onder de drempel.</summary>
+    public int TopCount { get; set; } = 3;
+
+    /// <summary>Plaatsen binnen deze afstand van elkaar vormen één hotspot.</summary>
+    public int ClusterMeters { get; set; } = 250;
+
+    /// <summary>Hoeveel nieuwe plaatsen één aanvraag hoogstens opzoekt; de rest volgt bij de volgende aanvraag.</summary>
+    public int MaxGeocodesPerCall { get; set; } = 4;
+
+    /// <summary>Hoe lang één aanvraag hoogstens plaatsen opzoekt, in seconden; daarna volgt een onvolledig antwoord dat niet bewaard wordt.</summary>
+    public int GeocodeBudgetSeconds { get; set; } = 10;
+
+    /// <summary>Pauze tussen twee zoekopdrachten bij Nominatim, dat om hoogstens één per seconde vraagt.</summary>
+    public int GeocodePauseMs { get; set; } = 1100;
+}
