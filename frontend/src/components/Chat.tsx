@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { api, ApiError } from '../api'
-import type { ChatConversation, FriendMe } from '../types'
+import type { ChatConversation, FriendMe, LinkupDraft } from '../types'
+import { LinkupDialog } from './Linkups'
+import { LinkupBar } from './LinkupSheet'
 import './Chat.css'
 
 const message = (err: unknown) => (err instanceof ApiError || err instanceof Error ? err.message : 'Er ging iets mis.')
@@ -23,6 +26,30 @@ export function Chat({ me }: ChatProps) {
   const [showAddMembers, setShowAddMembers] = useState(false)
   const [friendsToAdd, setFriendsToAdd] = useState<string[]>([])
   const [allFriends, setAllFriends] = useState<Array<{ id: string; username: string }>>([])
+  const [linkupDraft, setLinkupDraft] = useState<LinkupDraft | null>(null)
+  const [linkupRev, setLinkupRev] = useState(0)
+  const [openLinkupId, setOpenLinkupId] = useState<string | null>(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  // Terug uit de routeplanner met een gekozen plek: open de chat en vraag nu/datum.
+  // Of uit een evenement, parking of de routeplanner met een net gestarte linkup: open die meteen.
+  const navState = location.state as { linkupDraft?: LinkupDraft; openLinkup?: { conversationId: string; linkupId: string } } | null
+  const returned = navState?.linkupDraft
+  const opened = navState?.openLinkup
+  useEffect(() => {
+    if (!returned && !opened) return
+    if (returned?.conversationId) {
+      setActiveConvId(returned.conversationId)
+      setLinkupDraft(returned)
+    }
+    if (opened) {
+      setActiveConvId(opened.conversationId)
+      setOpenLinkupId(opened.linkupId)
+      setLinkupRev(r => r + 1)
+    }
+    navigate(location.pathname, { replace: true, state: null })
+  }, [returned, opened, location.pathname, navigate])
 
   const load = useCallback(async () => {
     try {
@@ -313,6 +340,14 @@ export function Chat({ me }: ChatProps) {
                 </p>
               </div>
               <div className="chat-header-actions">
+                <button
+                  className="btn"
+                  onClick={() => navigate('/route', { state: { linkupPick: { conversationId: activeConv.id, chatName: activeConv.groupName || activeConv.directChatFriend?.username || 'deze chat' } } })}
+                  style={{ padding: '6px 12px', fontSize: '13px' }}
+                  title="Kies een evenement of plek op de kaart en vraag een linkup aan"
+                >
+                  Linkup
+                </button>
                 {isGroupChat && (
                   <button 
                     className="btn btn-primary"
@@ -394,6 +429,8 @@ export function Chat({ me }: ChatProps) {
               </form>
             )}
 
+            {me && <LinkupBar key={`${activeConv.id}:${linkupRev}`} conversationId={activeConv.id} me={me} openId={openLinkupId} onOpenChange={setOpenLinkupId} />}
+
             <div className="chat-messages-container">
               {activeConv.recentMessages.length === 0 ? (
                 <div className="messages-empty">Geen berichten. Start een gesprek!</div>
@@ -446,6 +483,18 @@ export function Chat({ me }: ChatProps) {
           <div className="messages-empty">Selecteer een chat om te starten</div>
         )}
       </div>
+      {linkupDraft && (
+        <LinkupDialog
+          place={linkupDraft}
+          onClose={() => setLinkupDraft(null)}
+          onCreated={(linkup) => {
+            setLinkupDraft(null)
+            setOpenLinkupId(linkup.id)
+            setLinkupRev(r => r + 1)
+            void load()
+          }}
+        />
+      )}
     </div>
   )
 }

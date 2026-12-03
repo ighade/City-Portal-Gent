@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api'
+import { LinkupButton } from '../components/Linkups'
 import { OccupancyMeter } from '../components/OccupancyMeter'
 import { ManualRateInfo } from '../components/RateInfo'
 import { TimeChart } from '../components/TimeChart'
@@ -93,6 +94,7 @@ export function Detail() {
           >
             Route hierheen
           </a>
+          <LinkupButton place={{ placeName: parking.name, lat: parking.lat, lon: parking.lon }}>Linkup hier</LinkupButton>
           {parking.url && (
             <a className="btn btn-ghost" href={parking.url} target="_blank" rel="noreferrer noopener">
               Pagina van de stad

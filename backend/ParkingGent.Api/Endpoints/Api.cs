@@ -139,6 +139,7 @@ public static class Api
         db.FriendSessions.RemoveRange(await db.FriendSessions.Where(s => s.UserId == id).ToListAsync(ct));
         db.FriendLinks.RemoveRange(await db.FriendLinks.Where(l => l.RequesterId == id || l.AddresseeId == id).ToListAsync(ct));
         db.FriendInterests.RemoveRange(await db.FriendInterests.Where(i => i.UserId == id).ToListAsync(ct));
+        db.LinkupParticipants.RemoveRange(await db.LinkupParticipants.Where(p => p.UserId == id).ToListAsync(ct));
         db.FriendUsers.Remove(user);
         Audit(db, ctx, "gebruiker-verwijderd", user.Username);
         await db.SaveChangesAsync(ct);

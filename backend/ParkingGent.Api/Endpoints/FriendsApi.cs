@@ -69,6 +69,34 @@ public static class FriendsApi
         
         g.MapPost("/chats/{conversationId:guid}/events", AuthedChat<EventShareRequest>((me, c, conversationId, body, ct) => ShareChatEvent(me, c, conversationId, body, ct)));
 
+        // Linkups: een afspraak in een chat met plek, moment, aankomsttijden en "ik ben er".
+        g.MapGet("/chats/{conversationId:guid}/linkups", async (HttpContext ctx, Friends f, Linkups l, Guid conversationId, CancellationToken ct) =>
+            await f.ResolveAsync(ctx.Request.Cookies[Friends.CookieName], ct) is { } me
+                ? Results.Ok(await l.ListAsync(me, conversationId, ct))
+                : Unauthorized());
+        g.MapPost("/chats/{conversationId:guid}/linkups", async (HttpContext ctx, Friends f, Linkups l, Guid conversationId, CreateLinkupRequest body, CancellationToken ct) =>
+        {
+            if (await f.ResolveAsync(ctx.Request.Cookies[Friends.CookieName], ct) is not { } me) return Unauthorized();
+            var (linkup, error) = await l.CreateAsync(me, conversationId, body, ct);
+            return linkup is not null ? Results.Ok(linkup) : Results.BadRequest(new { error });
+        });
+        g.MapPost("/linkups/{linkupId:guid}/respond", async (HttpContext ctx, Friends f, Linkups l, Guid linkupId, LinkupRespondRequest body, CancellationToken ct) =>
+            await f.ResolveAsync(ctx.Request.Cookies[Friends.CookieName], ct) is not { } me ? Unauthorized()
+            : await l.RespondAsync(me, linkupId, body.Status, ct) ? Results.NoContent()
+            : Results.BadRequest(new { error = "Kan niet antwoorden op deze linkup." }));
+        g.MapPut("/linkups/{linkupId:guid}/travel", async (HttpContext ctx, Friends f, Linkups l, Guid linkupId, LinkupTravelRequest body, CancellationToken ct) =>
+            await f.ResolveAsync(ctx.Request.Cookies[Friends.CookieName], ct) is not { } me ? Unauthorized()
+            : await l.SetTravelAsync(me, linkupId, body, ct) ? Results.NoContent()
+            : Results.BadRequest(new { error = "Kan het vervoermiddel niet bewaren." }));
+        g.MapPost("/linkups/{linkupId:guid}/arrived", async (HttpContext ctx, Friends f, Linkups l, Guid linkupId, CancellationToken ct) =>
+            await f.ResolveAsync(ctx.Request.Cookies[Friends.CookieName], ct) is not { } me ? Unauthorized()
+            : await l.ArriveAsync(me, linkupId, ct) ? Results.NoContent()
+            : Results.NotFound(new { error = "Die linkup bestaat niet of je bent er geen deelnemer van." }));
+        g.MapDelete("/linkups/{linkupId:guid}", async (HttpContext ctx, Friends f, Linkups l, Guid linkupId, CancellationToken ct) =>
+            await f.ResolveAsync(ctx.Request.Cookies[Friends.CookieName], ct) is not { } me ? Unauthorized()
+            : await l.DeleteAsync(me, linkupId, ct) ? Results.NoContent()
+            : Results.BadRequest(new { error = "Alleen wie de linkup maakte kan hem annuleren." }));
+
         g.MapPost("/requests", Authed(async (FriendUser me, Friends f, FriendRequestBody body, CancellationToken ct) =>
         {
             var error = await f.RequestAsync(me, body.Username, ct);

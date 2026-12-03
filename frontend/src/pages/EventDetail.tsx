@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api'
+import { LinkupButton } from '../components/Linkups'
 import type { GentEventDetail } from '../types'
 
 const dateFmt = new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long' })
@@ -161,6 +162,9 @@ export function EventDetail() {
                 >
                   Route naar dit evenement
                 </button>
+              )}
+              {canRoute && interested !== null && (
+                <LinkupButton place={{ placeName: event.name, search: event.place, eventId: event.id }}>Linkup hier</LinkupButton>
               )}
               {interested !== null && (
                 <button type="button" className={`btn${interested ? ' btn-primary' : ''}`} onClick={toggleInterest} aria-pressed={interested}>

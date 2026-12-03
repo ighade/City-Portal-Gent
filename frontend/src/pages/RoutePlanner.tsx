@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { EzParkPanel } from '../components/EzParkPanel'
 import { GarageRate, ManualRateInfo, StreetRate } from '../components/RateInfo'
@@ -15,7 +15,8 @@ import { GENT_BOUNDS, GENT_CENTER } from '../leaflet'
 import { useRouteInputs } from '../components/RouteInputs'
 import type { RoutePoint } from '../components/RouteInputs'
 import { useApp } from '../context/AppContext'
-import type { EzParkLeg, Friend, GentEvent, Hotspot, RoutePlanResult, TransitRouteResult, TransitStop } from '../types'
+import type { EzParkLeg, Friend, GentEvent, Hotspot, LinkupDraft, RoutePlanResult, TransitRouteResult, TransitStop } from '../types'
+import { LinkupButton } from '../components/Linkups'
 import { TransitDeparturesPanel } from '../components/TransitDepartures'
 import { TransitLegsOverview } from '../components/TransitLegsOverview'
 import { ChargingStationsPanel } from '../components/ChargingStationsPanel'
@@ -100,6 +101,10 @@ export function RoutePlanner() {
 
   // Komt de bezoeker van een evenement, dan staat de bestemming al ingevuld.
   const incoming = (useLocation().state as { destination?: { place: string; name: string } } | null)?.destination
+  // Komt de bezoeker uit een chat om een linkup te plannen, dan wordt de gekozen bestemming de plek.
+  const linkupPick = (useLocation().state as { linkupPick?: { conversationId: string; chatName: string } } | null)?.linkupPick
+  const navigate = useNavigate()
+  const [pickedEvent, setPickedEvent] = useState<{ event: GentEvent; lat: number; lon: number } | null>(null)
   const chooseEnd = useRef(inputs.chooseEnd)
   chooseEnd.current = inputs.chooseEnd
   useEffect(() => {
@@ -296,6 +301,20 @@ export function RoutePlanner() {
   function pickEvent(item: MapEvent) {
     const point = { lat: item.lat, lon: item.lon, label: item.event.name }
     inputs.chooseEnd(point)
+    setPickedEvent(item)
+  }
+
+  function confirmLinkup() {
+    if (!linkupPick || !end) return
+    const event = pickedEvent && pickedEvent.lat === end.lat && pickedEvent.lon === end.lon ? pickedEvent.event : null
+    const draft: LinkupDraft = {
+      conversationId: linkupPick.conversationId,
+      placeName: end.label,
+      lat: end.lat,
+      lon: end.lon,
+      eventId: event?.id ?? null,
+    }
+    navigate('/vrienden', { state: { linkupDraft: draft } })
   }
 
   function startEzPark() {
@@ -376,6 +395,32 @@ export function RoutePlanner() {
 
       <div className="card route-form">
         <h1 className="route-title">Routeplanner</h1>
+        {linkupPick && (
+          <div className="linkup-pick">
+            <div>
+              <strong>Linkup voor {linkupPick.chatName}</strong>
+              <div className="muted" style={{ fontSize: 13 }}>
+                Kies een evenement op de kaart, of een plek via Op kaart of een adres bij Bestemming.
+              </div>
+            </div>
+            <div className="row" style={{ gap: 8 }}>
+              <button className="btn btn-primary" disabled={!end} onClick={confirmLinkup}>{end ? `Kies ${end.label}` : 'Kies eerst een plek'}</button>
+              <button className="btn" onClick={() => navigate('/vrienden', { replace: true })}>Annuleren</button>
+            </div>
+          </div>
+        )}
+        {!linkupPick && end && (
+          <div className="row">
+            <LinkupButton
+              place={{
+                placeName: end.label, lat: end.lat, lon: end.lon,
+                eventId: pickedEvent && pickedEvent.lat === end.lat && pickedEvent.lon === end.lon ? pickedEvent.event.id : null,
+              }}
+            >
+              {`Linkup bij ${end.label}`}
+            </LinkupButton>
+          </div>
+        )}
         <ModePicker value={mode} onChange={changeMode} />
         {ezOn ? (
           <EzParkPanel

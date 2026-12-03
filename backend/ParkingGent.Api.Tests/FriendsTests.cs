@@ -313,6 +313,9 @@ public class FriendsAuthTests(FriendsFactory factory) : IClassFixture<FriendsFac
         ["POST", "/api/friends/requests"],
         ["POST", "/api/friends/requests/" + "11111111-1111-1111-1111-111111111111" + "/accept"],
         ["DELETE", "/api/friends/11111111-1111-1111-1111-111111111111"],
+        ["GET", "/api/friends/chats/11111111-1111-1111-1111-111111111111/linkups"],
+        ["POST", "/api/friends/chats/11111111-1111-1111-1111-111111111111/linkups"],
+        ["POST", "/api/friends/linkups/11111111-1111-1111-1111-111111111111/arrived"],
         ["PUT", "/api/friends/interests/ev-upcoming"],
         ["DELETE", "/api/friends/interests/ev-upcoming"],
     ];

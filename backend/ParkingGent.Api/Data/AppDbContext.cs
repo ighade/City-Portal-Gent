@@ -28,6 +28,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<ChatEvent> ChatEvents => Set<ChatEvent>();
+    public DbSet<Linkup> Linkups => Set<Linkup>();
+    public DbSet<LinkupParticipant> LinkupParticipants => Set<LinkupParticipant>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -243,6 +245,26 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasOne(x => x.Conversation).WithMany()
                 .HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => new { x.ConversationId, x.SentAtUtc });
+        });
+
+        b.Entity<Linkup>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PlaceName).HasMaxLength(200);
+            e.Property(x => x.EventId).HasMaxLength(60);
+            e.HasOne(x => x.Conversation).WithMany()
+                .HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.ConversationId, x.ScheduledAtUtc });
+        });
+
+        b.Entity<LinkupParticipant>(e =>
+        {
+            e.HasKey(x => new { x.LinkupId, x.UserId });
+            e.Property(x => x.Status).HasMaxLength(16);
+            e.Property(x => x.Mode).HasMaxLength(16);
+            e.Property(x => x.ParkingName).HasMaxLength(200);
+            e.HasOne(x => x.Linkup).WithMany(x => x.Participants)
+                .HasForeignKey(x => x.LinkupId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }
