@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, View } from 'react-native'
 
@@ -8,6 +8,7 @@ import { TransitLegsOverview } from '@/components/TransitLegsOverview'
 import type { OverviewLeg } from '@/components/TransitLegsOverview'
 import type { EzOverlay } from '@/components/EzParkPanel'
 import { Icon } from '@/components/Icon'
+import { LinkupButton } from '@/components/LinkupDialog'
 import type { IconName } from '@/components/Icon'
 import { ParkingMap } from '@/components/ParkingMap'
 import type { MapEvent } from '@/components/ParkingMap'
@@ -18,7 +19,7 @@ import { TransitDeparturesPanel } from '@/components/TransitDeparturesPanel'
 import { GarageRate, ManualRateInfo, StreetRate } from '@/components/RateInfo'
 import { useRouteInputs } from '@/components/RouteInputs'
 import type { RoutePoint } from '@/components/RouteInputs'
-import { Banner, Card, Fact, ToggleCard, Txt, PageHead } from '@/components/ui'
+import { Banner, Btn, Card, Fact, ToggleCard, Txt, PageHead } from '@/components/ui'
 import { SkeletonCard, SkeletonLoader } from '@/components/SkeletonLoader'
 import { StatBox, DataGrid, DetailItem, Section, Badge, ValueDisplay } from '@/components/DataDisplay'
 import { useSlideInAnimation } from '@/hooks/useAnimations'
@@ -85,7 +86,9 @@ function ModePicker({ value, onChange }: { value: Mode; onChange: (m: Mode) => v
 export function RouteScreen() {
   const p = usePalette()
   const { parkings } = useApp()
-  const params = useLocalSearchParams<{ destPlace?: string; destName?: string; n?: string }>()
+  const params = useLocalSearchParams<{ destPlace?: string; destName?: string; n?: string; linkupChat?: string; linkupChatName?: string }>()
+  const router = useRouter()
+  const [pickedEvent, setPickedEvent] = useState<{ id: string; lat: number; lon: number } | null>(null)
   const [containerH, setContainerH] = useState(0)
   const [plannerBottom, setPlannerBottom] = useState(0)
   const [planning, setPlanning] = useState(false)
@@ -390,6 +393,22 @@ export function RouteScreen() {
   function pickEvent(item: MapEvent) {
     const point = { lat: item.lat, lon: item.lon, label: item.event.name }
     inputs.chooseEnd(point)
+    setPickedEvent({ id: item.event.id, lat: item.lat, lon: item.lon })
+  }
+
+  // Komt de bezoeker uit een chat om een linkup te plannen, dan wordt de gekozen bestemming de plek.
+  const { linkupChat, linkupChatName } = params
+  const linkupEventId = end && pickedEvent && pickedEvent.lat === end.lat && pickedEvent.lon === end.lon ? pickedEvent.id : null
+  function confirmLinkup() {
+    if (!linkupChat || !end) return
+    router.setParams({ linkupChat: undefined, linkupChatName: undefined })
+    router.navigate({
+      pathname: '/chat/[id]',
+      params: {
+        id: linkupChat, draftName: end.label, draftLat: String(end.lat), draftLon: String(end.lon),
+        draftEvent: linkupEventId ?? '', n: String(Date.now()),
+      },
+    })
   }
 
   function startEzPark() {
@@ -520,6 +539,20 @@ export function RouteScreen() {
       </View>
 
       <BottomSheet containerHeight={containerH} minHeight={132} topInset={plannerBottom + 12} expandKey={carOpen + stopOpen}>
+        {linkupChat ? (
+          <View style={{ gap: 8, padding: 10, borderRadius: Radius.md, borderWidth: 1, borderColor: p.brand, backgroundColor: p.brandSoft }}>
+            <Txt variant="strong">{`Linkup voor ${linkupChatName ?? 'deze chat'}`}</Txt>
+            <Txt variant="smallMuted">Kies een evenement op de kaart, of een plek via de kaart of een adres bij Bestemming.</Txt>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Btn variant="primary" label={end ? `Kies ${end.label}` : 'Kies eerst een plek'} disabled={!end} onPress={confirmLinkup} />
+              <Btn label="Annuleren" onPress={() => { router.setParams({ linkupChat: undefined, linkupChatName: undefined }); router.back() }} />
+            </View>
+          </View>
+        ) : end && (
+          <View style={{ flexDirection: 'row' }}>
+            <LinkupButton place={{ placeName: end.label, lat: end.lat, lon: end.lon, eventId: linkupEventId }} label={`Linkup bij ${end.label}`} />
+          </View>
+        )}
         <ModePicker value={mode} onChange={selectMode} />
         {inputs.departField}
         {toggles}
@@ -718,22 +751,42 @@ function useFriendsOnMap(): Friend[] {
   return friends
 }
 
-/** De hotspots van vandaag. Zoekt de server nog plaatsen op, dan vragen we na een paar seconden opnieuw. */
+/** Een plek die op meerdere dagen voorkomt wordt één hotspot: grootste dagtotaal, top als ze ooit top was. */
+function mergeHotspots(days: Hotspot[][]): Hotspot[] {
+  const byId = new Map<string, Hotspot>()
+  for (const h of days.flat()) {
+    const prev = byId.get(h.id)
+    if (!prev) {
+      byId.set(h.id, { ...h })
+      continue
+    }
+    const events = new Map(prev.events.map((e) => [e.id, e]))
+    for (const e of h.events) events.set(e.id, e)
+    byId.set(h.id, {
+      ...prev,
+      interest: Math.max(prev.interest, h.interest),
+      kind: prev.kind === 'top' || h.kind === 'top' ? 'top' : 'drempel',
+      rank: Math.min(prev.rank, h.rank),
+      events: [...events.values()],
+    })
+  }
+  return [...byId.values()]
+}
+
+/** Hotspots van vandaag en de twee volgende dagen. Zoekt de server nog plaatsen op, dan vragen we later opnieuw. */
 function useHotspots(): Hotspot[] {
   const [items, setItems] = useState<Hotspot[]>([])
 
   useEffect(() => {
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
+    const day = (n: number) => new Date(Date.now() + n * 864e5).toLocaleDateString('en-CA', { timeZone: 'Europe/Brussels' })
     const load = async (attempt: number) => {
-      try {
-        const res = await api.hotspots()
-        if (cancelled) return
-        setItems(res.hotspots)
-        if (!res.complete && attempt < 6) timer = setTimeout(() => void load(attempt + 1), 5000)
-      } catch {
-        // Zonder hotspots blijft de kaart gewoon werken.
-      }
+      // Zonder hotspots blijft de kaart gewoon werken.
+      const days = await Promise.all([0, 1, 2].map((n) => api.hotspots(day(n)).catch(() => null)))
+      if (cancelled) return
+      setItems(mergeHotspots(days.map((d) => d?.hotspots ?? [])))
+      if (days.some((d) => d && !d.complete) && attempt < 6) timer = setTimeout(() => void load(attempt + 1), 5000)
     }
     void load(0)
     return () => {

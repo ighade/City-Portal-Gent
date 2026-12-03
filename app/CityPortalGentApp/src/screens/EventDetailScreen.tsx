@@ -6,6 +6,7 @@ import { Image, View } from 'react-native'
 
 import { Icon } from '@/components/Icon'
 import type { IconName } from '@/components/Icon'
+import { LinkupButton } from '@/components/LinkupDialog'
 import { Btn, Card, Empty, Loading, Screen, Txt } from '@/components/ui'
 import { Radius } from '@/constants/theme'
 import { useAuth } from '@/context/AuthContext'
@@ -174,6 +175,9 @@ export function EventDetailScreen({ id }: { id: string }) {
                   router.navigate({ pathname: '/route', params: { destPlace: event.place!, destName: event.name, n: String(Date.now()) } })
                 }
               />
+            )}
+            {canRoute && (
+              <LinkupButton place={{ placeName: event.name, search: event.place, eventId: event.id }} label="Linkup hier" />
             )}
             <Btn
               label={interested ? '★ Geïnteresseerd' : '☆ Ik ben geïnteresseerd'}

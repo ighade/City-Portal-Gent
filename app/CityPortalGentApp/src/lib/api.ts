@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
-import type { ChatConversation, EzParkRequest, FriendMe, FriendSessionInfo, FriendsOverview, GentEvent, GentEventDetail, HotspotsResponse, EzParkResult, GeoJsonCollection, Meta, Parking, Point, RoutePlanRequest, RoutePlanResult, Stats, TransitRouteRequest, TransitDeparturesResult, TransitRouteResult, TransitStop, Trend } from './types'
+import type { ChatConversation, EzParkRequest, FriendMe, FriendSessionInfo, FriendsOverview, GentEvent, GentEventDetail, HotspotsResponse, EzParkResult, GeoJsonCollection, Linkup, LinkupTravelBody, Meta, Parking, Point, RoutePlanRequest, RoutePlanResult, Stats, TransitRouteRequest, TransitDeparturesResult, TransitRouteResult, TransitStop, Trend } from './types'
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -261,6 +261,15 @@ export const api = {
         call<void>('POST', `/api/friends/chats/${conversationId}/messages`, { content }),
       addMember: (conversationId: string, username: string) =>
         call<void>('POST', `/api/friends/chats/${conversationId}/members`, { username }),
+    },
+    linkups: {
+      list: (conversationId: string) => call<Linkup[]>('GET', `/api/friends/chats/${conversationId}/linkups`),
+      create: (conversationId: string, b: { placeName: string; lat: number; lon: number; eventId?: string | null }) =>
+        call<Linkup>('POST', `/api/friends/chats/${conversationId}/linkups`, b),
+      respond: (id: string, status: 'accepted' | 'declined') => call<void>('POST', `/api/friends/linkups/${id}/respond`, { status }),
+      travel: (id: string, body: LinkupTravelBody) => call<void>('PUT', `/api/friends/linkups/${id}/travel`, body),
+      arrived: (id: string) => call<void>('POST', `/api/friends/linkups/${id}/arrived`),
+      cancel: (id: string) => call<void>('DELETE', `/api/friends/linkups/${id}`),
     },
   },
 }

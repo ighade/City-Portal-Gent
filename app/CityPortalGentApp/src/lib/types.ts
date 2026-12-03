@@ -299,7 +299,7 @@ export const busynessLabel: Record<Busyness, string> = {
   onbekend: 'Geen meting',
 }
 
-/** Een drukke plek van vandaag. "top": een van de populairste van de dag; "drempel": boven de drempel. */
+/** Een drukke plek van een dag. "top": een van de populairste van de dag; "drempel": boven de drempel. */
 export interface Hotspot {
   id: string
   name: string
@@ -412,4 +412,65 @@ export interface ChatConversation {
   recentMessages: ChatMessage[]
   groupMembers?: string[] | null
   directChatFriend?: { username: string; avatar?: string | null } | null
+}
+export type LinkupMode = 'foot' | 'bike' | 'car' | 'transit'
+export type LinkupStatus = 'pending' | 'accepted' | 'declined'
+
+/** Een stuk route; punten als [lat, lon]. */
+export interface LinkupRouteSegment {
+  kind: string
+  color?: string | null
+  points: number[][]
+  line?: string | null
+  from?: string | null
+  to?: string | null
+  departureAt?: string | null
+  arrivalAt?: string | null
+  distanceKm?: number | null
+}
+
+export interface LinkupParticipant {
+  userId: string
+  username: string
+  avatar?: string | null
+  status: LinkupStatus
+  mode?: LinkupMode | null
+  /** Verwachte aankomst, eenmalig berekend op etaComputedAtUtc. */
+  etaAtUtc?: string | null
+  etaComputedAtUtc?: string | null
+  arrivedAtUtc?: string | null
+  /** Wanneer de deelnemer vertrekt (bij een herberekening: nu). */
+  departAtUtc?: string | null
+  startLat?: number | null
+  startLon?: number | null
+  avoidLez?: boolean
+  /** EZ Park-parking waar de auto blijft staan. */
+  parkingName?: string | null
+  route?: LinkupRouteSegment[] | null
+}
+
+export interface LinkupTravelBody {
+  mode: LinkupMode
+  durationMinutes: number
+  departInMinutes?: number
+  startLat?: number
+  startLon?: number
+  avoidLez?: boolean
+  parkingName?: string | null
+  route?: LinkupRouteSegment[]
+}
+
+export interface Linkup {
+  id: string
+  conversationId: string
+  createdByUserId: string
+  placeName: string
+  lat: number
+  lon: number
+  eventId?: string | null
+  /** Het aanmaakmoment: een linkup gebeurt altijd nu. */
+  scheduledAtUtc: string
+  isNow: boolean
+  createdAtUtc: string
+  participants: LinkupParticipant[]
 }

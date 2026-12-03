@@ -1,4 +1,4 @@
-import { Stack, useFocusEffect } from 'expo-router'
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native'
 import type { ScrollViewInstance } from 'react-native'
@@ -7,6 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { errorMessage } from '@/components/AuthForm'
 import { chatTitle } from '@/components/ChatList'
 import { Dialog } from '@/components/Dialog'
+import { LinkupBar } from '@/components/LinkupBar'
+import { LinkupDialog } from '@/components/LinkupDialog'
+import type { LinkupPlace } from '@/components/LinkupDialog'
 import { Banner, Btn, Input, Label, Loading, Txt } from '@/components/ui'
 import { Radius } from '@/constants/theme'
 import { useAuth } from '@/context/AuthContext'
@@ -21,6 +24,11 @@ export function ChatScreen({ id }: { id: string }) {
   const p = usePalette()
   const { user: me } = useAuth()
   const insets = useSafeAreaInsets()
+  const router = useRouter()
+  const params = useLocalSearchParams<{ openLinkup?: string; draftName?: string; draftLat?: string; draftLon?: string; draftEvent?: string; n?: string }>()
+  const [linkupDraft, setLinkupDraft] = useState<LinkupPlace | null>(null)
+  const [openLinkupId, setOpenLinkupId] = useState<string | null>(null)
+  const [linkupRev, setLinkupRev] = useState(0)
   const [conv, setConv] = useState<ChatConversation | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
@@ -30,6 +38,22 @@ export function ChatScreen({ id }: { id: string }) {
   const [friends, setFriends] = useState<Friend[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const scroll = useRef<ScrollViewInstance>(null)
+
+  // Terug uit de routeplanner met een gekozen plek, of vanuit een net gestarte linkup: open de dialoog of de linkup.
+  const { openLinkup, draftName, draftLat, draftLon, draftEvent, n: paramN } = params
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect */
+    if (openLinkup) {
+      setOpenLinkupId(openLinkup)
+      setLinkupRev((r) => r + 1)
+    }
+    if (draftName && draftLat && draftLon) {
+      setLinkupDraft({ conversationId: id, placeName: draftName, lat: Number(draftLat), lon: Number(draftLon), eventId: draftEvent || null })
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+    if (openLinkup || draftName) router.setParams({ openLinkup: undefined, draftName: undefined, draftLat: undefined, draftLon: undefined, draftEvent: undefined })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openLinkup, draftName, draftLat, draftLon, draftEvent, paramN])
 
   const load = useCallback(async () => {
     try {
@@ -135,8 +159,15 @@ export function ChatScreen({ id }: { id: string }) {
         <Txt variant="smallMuted" style={{ flex: 1 }}>
           {members.length || 2} deelnemer{members.length === 1 ? '' : 's'}
         </Txt>
+        <Btn
+          size="sm"
+          label="Linkup"
+          onPress={() => router.navigate({ pathname: '/route', params: { linkupChat: id, linkupChatName: chatTitle(conv), n: String(Date.now()) } })}
+        />
         {isGroup && <Btn size="sm" variant="primary" label="Leden toevoegen" onPress={() => void openAdd()} />}
       </View>
+
+      {me && <LinkupBar key={`${id}:${linkupRev}`} conversationId={id} me={me} openId={openLinkupId} onOpenChange={setOpenLinkupId} />}
 
       {error && <View style={{ paddingHorizontal: 16, paddingTop: 12 }}><Banner>{error}</Banner></View>}
 
@@ -199,6 +230,18 @@ export function ChatScreen({ id }: { id: string }) {
         />
         <Btn variant="primary" label="Verstuur" disabled={busy || !text.trim()} onPress={() => void send()} />
       </View>
+
+      {linkupDraft && (
+        <LinkupDialog
+          place={linkupDraft}
+          onClose={() => setLinkupDraft(null)}
+          onCreated={(linkup) => {
+            setLinkupDraft(null)
+            setOpenLinkupId(linkup.id)
+            setLinkupRev((r) => r + 1)
+          }}
+        />
+      )}
 
       {adding && (
         <Dialog title="Vrienden toevoegen" onClose={() => setAdding(false)}>

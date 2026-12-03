@@ -122,7 +122,7 @@ function ParkingCallout({ p, withLink }: { p: Parking; withLink: boolean }) {
 }
 
 function HotspotCallout({ hotspot: h, borderColor }: { hotspot: Hotspot; borderColor: string }) {
-  const label = h.kind === 'top' ? `Hotspot #${h.rank} van de dag` : 'Drukke plek'
+  const label = h.kind === 'top' ? `Hotspot #${h.rank}` : 'Drukke plek'
   return (
     <View style={[styles.callout, { borderColor, minWidth: 200, maxWidth: 260 }]}>
       <Txt variant="strong" style={{ color: '#111827' }}>{h.name}</Txt>
