@@ -48,7 +48,12 @@ public static class FriendsApi
         }));
         
         g.MapPost("/chats/direct/{friendId:guid}", AuthedChatDirect(async (FriendUser me, Chat c, Guid friendId, CancellationToken ct) =>
-            Results.Ok(new { conversationId = await c.GetOrCreateDirectConversationAsync(me.Id, friendId, ct) })));
+        {
+            var id = await c.GetOrCreateDirectConversationAsync(me.Id, friendId, ct);
+            return id == Guid.Empty
+                ? Results.Json(new { error = "Je kunt alleen met vrienden chatten." }, statusCode: StatusCodes.Status403Forbidden)
+                : Results.Ok(new { conversationId = id });
+        }));
         
         g.MapPost("/chats/group", AuthedChat<CreateGroupRequest>((me, c, body, ct) => CreateGroupChat(me, c, body, ct)));
         

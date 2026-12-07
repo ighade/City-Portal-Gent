@@ -17,9 +17,16 @@ public sealed record AddGroupMemberRequest(string? Username);
 /// </summary>
 public sealed partial class Chat(AppDbContext db)
 {
-    /// <summary>Krijgt of maakt een directe chat tussen twee vrienden.</summary>
+    private Task<bool> AreFriendsAsync(Guid userId1, Guid userId2, CancellationToken ct) =>
+        db.FriendLinks.AnyAsync(l => l.Accepted &&
+            ((l.RequesterId == userId1 && l.AddresseeId == userId2) ||
+             (l.RequesterId == userId2 && l.AddresseeId == userId1)), ct);
+
+    /// <summary>Krijgt of maakt een directe chat tussen twee vrienden; <see cref="Guid.Empty"/> als ze geen vrienden zijn.</summary>
     public async Task<Guid> GetOrCreateDirectConversationAsync(Guid userId1, Guid userId2, CancellationToken ct)
     {
+        if (userId1 == userId2 || !await AreFriendsAsync(userId1, userId2, ct)) return Guid.Empty;
+
         // Zoek bestaande directe chat (zonder GroupName)
         var existing = await db.ChatConversations
             .Where(c => c.GroupName == null && c.GroupMembers.Count == 2 &&
@@ -72,8 +79,12 @@ public sealed partial class Chat(AppDbContext db)
         // Voeg initiële leden toe
         if (initialMemberIds?.Count > 0)
         {
+            // Alleen vrienden van de maker kunnen bij het aanmaken worden toegevoegd.
             var validMemberIds = await db.FriendUsers
-                .Where(u => initialMemberIds.Contains(u.Id) && u.Id != creator.Id)
+                .Where(u => initialMemberIds.Contains(u.Id) && u.Id != creator.Id &&
+                    db.FriendLinks.Any(l => l.Accepted &&
+                        ((l.RequesterId == creator.Id && l.AddresseeId == u.Id) ||
+                         (l.RequesterId == u.Id && l.AddresseeId == creator.Id))))
                 .Select(u => u.Id)
                 .ToListAsync(ct);
 
@@ -105,7 +116,7 @@ public sealed partial class Chat(AppDbContext db)
 
         // Vind de nieuwe lid
         var newMember = await db.FriendUsers.FirstOrDefaultAsync(u => u.Username.ToLower() == username.ToLower(), ct);
-        if (newMember is null) return false;
+        if (newMember is null || !await AreFriendsAsync(adder.Id, newMember.Id, ct)) return false;
 
         // Check of hij niet al lid is
         var alreadyMember = await db.GroupMembers.AnyAsync(m => m.ConversationId == conversationId && m.UserId == newMember.Id, ct);

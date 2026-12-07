@@ -4,6 +4,7 @@ public class LinkupTests(FriendsFactory factory) : IClassFixture<FriendsFactory>
 {
     private static async Task<Guid> GroupAsync(Person owner, params Person[] others)
     {
+        foreach (var other in others) await owner.BefriendAsync(other);
         var response = await owner.PostAsync("/api/friends/chats/group",
             new { groupName = "Linkup-groep", initialMemberIds = others.Select(o => o.Id).ToArray() });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
