@@ -57,7 +57,7 @@ export function OverScreen({ footer }: { footer?: ReactNode }) {
   return (
     <Screen>
       <PageHead
-        title="Over Parkeren in Gent"
+        title="Over City Portal Gent"
         subtitle="Ontdek waar de gegevens vandaan komen en hoe ze worden gebruikt."
       />
 

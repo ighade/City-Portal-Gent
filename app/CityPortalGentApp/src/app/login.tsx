@@ -4,7 +4,7 @@ import { Screen } from '@/components/ui'
 export default function LoginRoute() {
   return (
     <Screen>
-      <AuthForm title="Parkeren in Gent" />
+      <AuthForm title="City Portal Gent" />
     </Screen>
   )
 }

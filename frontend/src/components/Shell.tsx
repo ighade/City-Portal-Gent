@@ -10,11 +10,11 @@ export function Shell() {
         <div className="topbar-inner">
           <NavLink to="/events" className="brand">
             <span className="brand-mark" aria-hidden="true">
-              P
+              C
             </span>
             <span>
               City Portal Gent
-              <small>search events en chose wich one to go.</small>
+              <small>Zoek evenementen en kies waar je naartoe gaat.</small>
             </span>
           </NavLink>
           <nav className="nav">

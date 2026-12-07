@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Parkeren in Gent",
+    "name": "City Portal Gent",
     "slug": "CityPortalGentApp",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -49,13 +49,13 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Parkeren in Gent gebruikt je locatie om je startpunt in te vullen en, als je dat aanzet, je positie met vrienden te delen."
+          "locationWhenInUsePermission": "City Portal Gent gebruikt je locatie om je startpunt in te vullen en, als je dat aanzet, je positie met vrienden te delen."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Parkeren in Gent heeft toegang tot je foto's nodig om een profielfoto te kiezen."
+          "photosPermission": "City Portal Gent heeft toegang tot je foto's nodig om een profielfoto te kiezen."
         }
       ],
       [

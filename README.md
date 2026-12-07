@@ -1,6 +1,6 @@
-# ParkingGent
+# City Portal Gent
 
-Waar er plaats is in de parkings en park-and-rides van Gent, uit de open data van de stad.
+Evenementen, routes en de live bezetting van de parkings en park-and-rides van Gent, uit de open data van de stad.
 Begonnen als de graduaatsproef van **Asilhan Tavukcu** (HoGent, maart 2025) en in september
 2026 herbouwd (.NET + React).
 

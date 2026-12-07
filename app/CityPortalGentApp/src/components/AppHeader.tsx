@@ -16,11 +16,11 @@ export function AppHeader() {
     <View style={{ backgroundColor: p.surface, paddingTop: insets.top, borderBottomWidth: StyleSheet.hairlineWidth * 2, borderBottomColor: p.border }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingVertical: 10 }}>
         <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: p.brand, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: p.brandInk, fontWeight: '800', fontSize: 18 }}>P</Text>
+          <Text style={{ color: p.brandInk, fontWeight: '800', fontSize: 18 }}>C</Text>
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ color: p.ink, fontWeight: '700', fontSize: 15 }}>City Portal Gent</Text>
-          <Text style={{ color: p.muted, fontSize: 11.5 }} numberOfLines={1}>search events en chose wich one to go.</Text>
+          <Text style={{ color: p.muted, fontSize: 11.5 }} numberOfLines={1}>Zoek evenementen en kies waar je naartoe gaat.</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
           <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: stale ? p.warn : p.ok }} />
