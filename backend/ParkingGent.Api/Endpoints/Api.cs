@@ -215,7 +215,7 @@ public static class Api
         return trend is null ? Results.NotFound(new { error = "Die parking kennen we niet." }) : Results.Ok(trend);
     }
 
-    private static async Task<IResult> Stats(AppDbContext db, CancellationToken ct)
+    internal static async Task<IResult> Stats(AppDbContext db, CancellationToken ct)
     {
         var rows = await db.Parkings.Include(p => p.Status).AsNoTracking().ToListAsync(ct);
         // Auto's en fietsen worden nooit bij elkaar opgeteld: 486 fietsplaatsen bij 7 351

@@ -1,0 +1,61 @@
+.assistant-bubble {
+  position: fixed; right: 20px; bottom: 20px; z-index: 1500;
+  width: 56px; height: 56px; border-radius: 50%; border: 0; cursor: pointer;
+  display: grid; place-items: center;
+  background: var(--aurora); color: var(--brand-ink);
+  box-shadow: 0 6px 20px rgba(16, 24, 40, 0.3);
+  transition: transform .15s ease;
+}
+.assistant-bubble:hover { transform: scale(1.06); }
+.assistant-bubble:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+
+.assistant-panel {
+  position: fixed; right: 20px; bottom: 88px; z-index: 1500;
+  width: 380px; max-width: calc(100vw - 24px);
+  height: 540px; max-height: calc(100vh - 110px);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); color: var(--ink);
+  border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: 0 16px 48px rgba(16, 24, 40, 0.28);
+}
+
+.assistant-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 12px 14px; color: var(--brand-ink); background: var(--aurora);
+}
+.assistant-head-actions { display: flex; gap: 4px; }
+.assistant-icon {
+  width: 30px; height: 30px; border: 0; border-radius: 8px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.18); color: inherit; font-size: 15px;
+}
+.assistant-icon:hover:not(:disabled) { background: rgba(255, 255, 255, 0.3); }
+.assistant-icon:disabled { opacity: .5; cursor: default; }
+
+.assistant-log {
+  flex: 1; overflow-y: auto; padding: 14px;
+  display: flex; flex-direction: column; gap: 8px; background: var(--surface-2);
+}
+.assistant-msg {
+  max-width: 85%; padding: 8px 12px; border-radius: 14px;
+  font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.assistant-assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+.assistant-user { align-self: flex-end; background: var(--brand); color: var(--brand-ink); border-bottom-right-radius: 4px; }
+.assistant-error { border-color: var(--crit); color: var(--crit-ink); }
+.assistant-typing { color: var(--muted); font-style: italic; }
+
+.assistant-suggestions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 4px; }
+.assistant-chip {
+  text-align: left; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--brand-soft-2); background: var(--brand-soft); color: var(--brand-strong);
+  font: inherit; font-size: 13px;
+}
+.assistant-chip:hover { background: var(--brand-soft-2); }
+
+.assistant-form { display: flex; gap: 8px; align-items: flex-end; padding: 10px; border-top: 1px solid var(--border); background: var(--surface); }
+.assistant-form .input { flex: 1; resize: none; max-height: 96px; }
+
+@media (max-width: 640px) {
+  .assistant-bubble { right: 14px; bottom: 14px; }
+  .assistant-panel { right: 12px; left: 12px; bottom: 80px; width: auto; max-width: none; }
+}

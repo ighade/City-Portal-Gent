@@ -149,6 +149,26 @@ Voor de evenementenimport is er één extra sleutel nodig:
 |---|---|
 | `Socialfetch__ApiKey` | API-sleutel voor `api.socialfetch.dev` (Facebook events) |
 
+## De assistent
+
+Rechtsonder staat een chatbubbel (`frontend/src/components/Assistant.tsx`). De assistent praat met
+een lokaal taalmodel via [Ollama](https://ollama.com), dat als aparte container (`ollama`) in
+`docker-compose.yml` draait en niet naar buiten gepubliceerd is: alleen de backend praat ermee.
+Bij de eerste start downloadt de container het tool-compatibele model (`qwen3.5:4b`, ongeveer 3,3 GB; kies een ander model met
+`OLLAMA_MODEL` in `.env`) en bewaart het in het volume `parkinggent-ollama`. De assistent antwoordt
+altijd in het Nederlands. Het model moet functie-aanroepen (tool calling) ondersteunen. Zonder GPU is een antwoord traag; de backend geeft na
+`Ollama:TimeoutSeconds` (150) op.
+
+De code staat in `backend/ParkingGent.Api/Services/Chatbot/`. Het model krijgt functies (`AssistantTools`)
+om parkings, tarieven, evenementen, hotspots en de Over-pagina op te vragen, en met één functie (`plan_route`) routes te plannen (te voet, fiets, auto, OV of EZ Park, met vertrektijd en kaartopties); wie naar één evenement vraagt, komt op de pagina van dat evenement; die lopen op de server met
+dezelfde gegevens als de rest van de API. Wat het scherm moet doen (een pagina openen, een route
+met start, bestemming en vervoermiddel tonen, de lage-emissiezone, laadpalen, deelfietsen, wegenwerken of
+EZ Park aan- of uitzetten) komt als *actie* terug in het antwoord; de frontend voert die uit.
+
+Er is bewust **geen functie die iets wijzigt**: evenementbeschrijvingen komen van derden en belanden in het
+model, dus een misleid model mag hooguit een pagina openen. Het eindpunt is openbaar, met een eigen
+begrenzing van 12 vragen per minuut per IP-adres.
+
 ## Ontwikkelen
 
 ```bash
@@ -196,6 +216,7 @@ evenementenbron worden vervangen door vaste nepantwoorden, dus er gaat niets het
 | `GET /api/hotspots?date=jjjj-mm-dd` | drukke plekken van een dag (standaard vandaag): evenementen per plek opgeteld (geïnteresseerd + gaan), plekken binnen 250 m samengevoegd. `kind` is `top` (3 populairste) of `drempel` (≥ 100, max 5); `interest` bepaalt de grootte. Coördinaten worden bij de eerste aanvraag opgezocht en bewaard; zolang `complete` false is, ontbreken er nog plekken en wordt het antwoord niet gecachet. Instellingen onder `Hotspots:*` |
 | `GET /api/geojson` | hetzelfde als `application/geo+json` |
 | `GET /api/lez` | de lage-emissiezone als GeoJSON, voor de laag op de kaart |
+| `POST /api/assistant/chat` | de chatbot: `{ messages: [{ role, content }] }` geeft `{ reply, actions }`; 503 als Ollama niet bereikbaar is |
 | `GET /api/health` | leeft de container (databank) |
 | `GET /api/health/source` | is data.stad.gent bereikbaar |
 | `POST /api/admin/sync` · `POST /api/admin/backfill` · `GET /api/admin/runs` | alleen voor een beheerder |

@@ -14,6 +14,27 @@ services:
     volumes:
       - parkinggent-postgres:/var/lib/postgresql/data
 
+  # Het taalmodel achter de chatbot. Niet naar buiten gepubliceerd: alleen de backend praat ermee.
+  # Het model wordt bij de eerste start gedownload (ongeveer 3,3 GB) en blijft daarna in het volume staan.
+  ollama:
+    image: ollama/ollama:latest
+    container_name: parkinggent-ollama
+    restart: unless-stopped
+    entrypoint:
+      - /bin/sh
+      - -c
+      - ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull ${OLLAMA_MODEL:-qwen3.5:4b}; wait
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+    volumes:
+      - parkinggent-ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list | grep -q ."]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 30s
+
   backend:
     build:
       context: ./backend
@@ -21,6 +42,7 @@ services:
     container_name: parkinggent-backend
     depends_on:
       - postgres
+      - ollama
     env_file:
       - .env
     environment:
@@ -30,6 +52,8 @@ services:
       Auth__ProxyKey: ${PARKINGGENT_PROXY_KEY:-}
       Auth__AdminEmails: ${PARKINGGENT_ADMIN_EMAILS:-}
       Auth__AdminPassword: ${PARKINGGENT_ADMIN_PASSWORD:-}
+      Ollama__BaseUrl: http://ollama:11434  
+      Ollama__Model: ${OLLAMA_MODEL:-qwen3.5:4b} #pas hier aan voor andere modellen ook in ollamaOptions
       TransitImport__WorkDirectory: /app/transit-data
       TZ: Europe/Brussels
     volumes:
@@ -53,3 +77,4 @@ services:
 volumes:
   parkinggent-postgres:
   parkinggent-transit:
+  parkinggent-ollama:

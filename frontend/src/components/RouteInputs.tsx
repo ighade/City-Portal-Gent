@@ -144,6 +144,18 @@ export function useRouteInputs(parkings: Parking[], mapClick: { lat: number; lon
     setPick(null)
   }
 
+  /** Zet de vertrektijd van vandaag, `minutes` vanaf nu. */
+  function departIn(minutes: number) {
+    const at = new Date(Date.now() + minutes * 60000)
+    setDepartTime(`${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`)
+  }
+
+  function chooseStart(point: RoutePoint) {
+    setStart(point)
+    setStartText(point.label)
+    setPick(null)
+  }
+
   function departInMinutes(): number {
     if (!departTime) return 0
     const [h, m] = departTime.split(':').map(Number)
@@ -188,5 +200,5 @@ export function useRouteInputs(parkings: Parking[], mapClick: { lat: number; lon
     ? `Klik op de kaart om je ${pick === 'start' ? 'startpunt' : 'bestemming'} te kiezen.`
     : null
 
-  return { start, end, hasStart: start !== null || startText.trim() !== '', hasEnd: end !== null || endText.trim() !== '', resolveStart, resolveEnd, departTime, departInMinutes, fields, hint, locateError, chooseEnd }
+  return { start, end, hasStart: start !== null || startText.trim() !== '', hasEnd: end !== null || endText.trim() !== '', resolveStart, resolveEnd, departTime, departInMinutes, fields, hint, locateError, chooseStart, chooseEnd, departIn }
 }

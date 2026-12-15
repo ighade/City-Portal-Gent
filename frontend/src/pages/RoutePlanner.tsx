@@ -15,7 +15,7 @@ import { GENT_BOUNDS, GENT_CENTER } from '../leaflet'
 import { useRouteInputs } from '../components/RouteInputs'
 import type { RoutePoint } from '../components/RouteInputs'
 import { useApp } from '../context/AppContext'
-import type { EzParkLeg, Friend, GentEvent, Hotspot, LinkupDraft, RoutePlanResult, TransitRouteResult, TransitStop } from '../types'
+import type { AssistantAction, EzParkLeg, Friend, GentEvent, Hotspot, LinkupDraft, RoutePlanResult, TransitRouteResult, TransitStop } from '../types'
 import { LinkupButton } from '../components/Linkups'
 import { TransitDeparturesPanel } from '../components/TransitDepartures'
 import { TransitLegsOverview } from '../components/TransitLegsOverview'
@@ -107,6 +107,33 @@ export function RoutePlanner() {
   const [pickedEvent, setPickedEvent] = useState<{ event: GentEvent; lat: number; lon: number } | null>(null)
   const chooseEnd = useRef(inputs.chooseEnd)
   chooseEnd.current = inputs.chooseEnd
+  const chooseStart = useRef(inputs.chooseStart)
+  chooseStart.current = inputs.chooseStart
+  const departIn = useRef(inputs.departIn)
+  departIn.current = inputs.departIn
+  // De chatbot opent deze pagina met start, bestemming, vervoermiddel en kaartopties al ingevuld.
+  const assistant = (useLocation().state as { assistant?: AssistantAction } | null)?.assistant
+  useEffect(() => {
+    if (!assistant) return
+    const needsCar = assistant.ezPark === true || assistant.lez === true || assistant.charging === true
+    const wanted: Mode | undefined = assistant.mode ?? (assistant.rentalBikes ? 'bike' : needsCar ? 'car' : undefined)
+    if (wanted && wanted !== mode) changeMode(wanted)
+    if (assistant.lez !== undefined) { setShowLez(assistant.lez); setError(null) }
+    if (assistant.rentalBikes !== undefined) setShowRentalBikes(assistant.rentalBikes)
+    if (assistant.works !== undefined) setShowWorks(assistant.works)
+    if (assistant.charging !== undefined) {
+      setShowChargingStations(assistant.charging)
+      if (assistant.charging) setEzOn(false)
+    }
+    if (assistant.ezPark !== undefined) {
+      setEzOn(assistant.ezPark)
+      if (assistant.ezPark) setShowChargingStations(false)
+    }
+    if (assistant.departInMinutes) departIn.current(assistant.departInMinutes)
+    if (assistant.start) chooseStart.current(assistant.start)
+    if (assistant.end) chooseEnd.current(assistant.end)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assistant])
   useEffect(() => {
     if (!incoming) return
     let cancelled = false

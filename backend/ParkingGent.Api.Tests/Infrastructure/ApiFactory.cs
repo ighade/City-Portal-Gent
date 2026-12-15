@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Services;
+using ParkingGent.Api.Services.Chatbot;
 using Xunit;
 
 namespace ParkingGent.Api.Tests.Infrastructure;
@@ -29,6 +30,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public StubHandler Geo { get; } = new();
     public StubHandler Transit { get; } = new();
     public StubHandler CityPage { get; } = new();
+    public StubHandler Ollama { get; } = new();
 
     protected virtual string EnvironmentName => "Testing";
 
@@ -82,6 +84,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddHttpClient<Hotspots>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Geo));
             services.AddHttpClient<CityRateSync>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(CityPage));
             services.AddHttpClient<TransitService>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Transit));
+            services.AddHttpClient<OllamaClient>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Ollama));
         });
     }
 

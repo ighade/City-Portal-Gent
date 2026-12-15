@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Endpoints;
 using ParkingGent.Api.Services;
+using ParkingGent.Api.Services.Chatbot;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -30,6 +31,7 @@ builder.Services.PostConfigure<TransitOptions>(o =>
 });
 builder.Services.Configure<SocialfetchOptions>(builder.Configuration.GetSection(SocialfetchOptions.SectionName));
 builder.Services.Configure<HotspotOptions>(builder.Configuration.GetSection(HotspotOptions.SectionName));
+builder.Services.Configure<OllamaOptions>(builder.Configuration.GetSection(OllamaOptions.SectionName));
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -117,6 +119,15 @@ builder.Services.AddHttpClient(TransitRealtimeFeed.ClientName, c =>
 builder.Services.AddSingleton<TransitRealtimeFeed>();
 builder.Services.AddScoped<TransitDepartures>();
 
+// Geen veerkrachtlaag en geen eigen tijdslimiet: een antwoord van een taalmodel duurt lang, en de
+// assistent bewaakt de totale duur zelf. Opnieuw proberen zou het model twee keer laten rekenen.
+builder.Services.AddHttpClient<OllamaClient>((sp, c) =>
+{
+    var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OllamaOptions>>().Value;
+    c.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+    c.Timeout = Timeout.InfiniteTimeSpan;
+});
+
 builder.Services.AddHttpClient<EventDescriptions>(c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHttpClient<Hotspots>(c => c.Timeout = TimeSpan.FromSeconds(8));
 
@@ -138,6 +149,8 @@ builder.Services.AddScoped<EzParkPlanner>();
 builder.Services.AddScoped<Friends>();
 builder.Services.AddScoped<Chat>();
 builder.Services.AddScoped<Linkups>();
+builder.Services.AddScoped<AssistantTools>();
+builder.Services.AddScoped<Assistant>();
 builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddHostedService<ParkingSyncService>();
 
@@ -159,6 +172,16 @@ builder.Services.AddRateLimiter(o =>
             {
                 Window = TimeSpan.FromSeconds(10),
                 PermitLimit = 60,
+                QueueLimit = 0,
+            }));
+    // Elke vraag aan de assistent laat een model rekenen; dat is duurder dan een kaartverzoek.
+    o.AddPolicy(AssistantApi.RateLimitPolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "onbekend",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                Window = TimeSpan.FromMinutes(1),
+                PermitLimit = 12,
                 QueueLimit = 0,
             }));
 });
@@ -380,5 +403,6 @@ app.MapGet("/api/health/source", async (GentOpenData gent, CancellationToken ct)
 
 app.MapApi();
 app.MapFriendsApi();
+app.MapAssistantApi();
 
 app.Run();

@@ -571,3 +571,34 @@ export interface StaleParking {
   name: string
   lastMeasuredUtc: string
 }
+
+export interface AssistantMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export interface AssistantPlace {
+  lat: number
+  lon: number
+  label: string
+}
+
+/** Wat de chatbot het scherm laat doen; velden die ontbreken blijven ongemoeid. */
+export interface AssistantAction {
+  type: 'navigate' | 'route'
+  path?: string
+  start?: AssistantPlace
+  end?: AssistantPlace
+  mode?: 'foot' | 'bike' | 'car' | 'transit'
+  ezPark?: boolean
+  lez?: boolean
+  charging?: boolean
+  rentalBikes?: boolean
+  works?: boolean
+  departInMinutes?: number
+}
+
+export interface AssistantReply {
+  reply: string
+  actions: AssistantAction[]
+}

@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
+import { Assistant } from './Assistant'
 
 export function Shell() {
   const { meta, refreshedAt, theme, toggleTheme, error, isAdmin } = useApp()
@@ -53,6 +54,8 @@ export function Shell() {
         kaart: <a href="https://www.vlaanderen.be/digitaal-vlaanderen">Digitaal Vlaanderen (GRB)</a> ·
         oorspronkelijk een graduaatsproef van Asilhan Tavukcu (HoGent, 2025)
       </footer>
+
+      <Assistant />
     </div>
   )
 }

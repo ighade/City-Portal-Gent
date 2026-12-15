@@ -1,4 +1,4 @@
-import type { AdminEvent, AdminParking, AdminUser, AuditEntry, StaleParking, ManualEventInput, EzParkRequest, FriendMe, FriendSessionInfo, FriendsOverview, GentEvent, GentEventDetail, HotspotsResponse, EzParkResult, GeoJsonCollection, ManualParkingRate, Meta, Parking, Point, RoutePlanRequest, RoutePlanResult, Stats, StreetTariffAdmin, SyncRun, TransitRouteRequest, TransitRouteResult, TransitDeparturesResult, TransitStop, Trend, ChatConversation, Linkup, LinkupTravelBody } from './types'
+import type { AdminEvent, AdminParking, AdminUser, AuditEntry, StaleParking, ManualEventInput, EzParkRequest, FriendMe, FriendSessionInfo, FriendsOverview, GentEvent, GentEventDetail, HotspotsResponse, EzParkResult, GeoJsonCollection, ManualParkingRate, Meta, Parking, Point, RoutePlanRequest, RoutePlanResult, Stats, StreetTariffAdmin, SyncRun, TransitRouteRequest, TransitRouteResult, TransitDeparturesResult, TransitStop, Trend, ChatConversation, Linkup, LinkupTravelBody, AssistantMessage, AssistantReply } from './types'
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -95,14 +95,18 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 
   if (!res.ok) {
     const d = data as { detail?: string; title?: string; error?: string; code?: string } | string | null
+    // Een HTML-foutpagina van nginx (bijvoorbeeld een 504) hoort niet in beeld te komen.
     const msg =
-      typeof d === 'string' ? d : d?.detail || d?.error || d?.title || `${res.status} ${res.statusText}`
+      typeof d === 'string' ? (/^\s*</.test(d) ? `Fout ${res.status}: de server antwoordde niet op tijd.` : d) : d?.detail || d?.error || d?.title || `${res.status} ${res.statusText}`
     throw new ApiError(res.status, msg, typeof d === 'object' ? d?.code : undefined)
   }
   return data as T
 }
 
 export const api = {
+  assistant: {
+    chat: (messages: AssistantMessage[]) => call<AssistantReply>('POST', '/api/assistant/chat', { messages }),
+  },
   parkings: () => call<Parking[]>('GET', '/api/parkings'),
   parking: (slug: string) => call<Parking>('GET', `/api/parkings/${slug}`),
   history: (slug: string, hours = 24) => call<Point[]>('GET', `/api/parkings/${slug}/history?hours=${hours}`),

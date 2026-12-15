@@ -1,0 +1,638 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+using ParkingGent.Api.Data;
+using ParkingGent.Api.Domain;
+using ParkingGent.Api.Endpoints;
+
+namespace ParkingGent.Api.Services.Chatbot;
+
+public sealed record AssistantPlace(double Lat, double Lon, string Label);
+
+/// <summary>
+/// Wat het scherm voor de assistent moet doen. <c>navigate</c> opent een pagina; <c>route</c> opent de
+/// routepagina en zet daar in één keer start, bestemming, vervoermiddel en kaartlagen. Velden die leeg
+/// zijn blijven ongemoeid.
+/// </summary>
+public sealed record AssistantAction(
+    string Type,
+    string? Path = null,
+    AssistantPlace? Start = null,
+    AssistantPlace? End = null,
+    string? Mode = null,
+    bool? EzPark = null,
+    bool? Lez = null,
+    bool? Charging = null,
+    bool? RentalBikes = null,
+    bool? Works = null,
+    int? DepartInMinutes = null);
+
+/// <summary>
+/// De functies die het taalmodel mag aanroepen. Alles wat gegevens leest gebeurt hier op de server;
+/// alles wat het scherm moet doen wordt als <see cref="AssistantAction"/> teruggegeven. Er is bewust
+/// geen enkele functie die iets wijzigt: tekst van buiten (evenementbeschrijvingen) komt in het model
+/// terecht, en een model dat is meegesleept mag hooguit een pagina openen.
+/// </summary>
+public sealed class AssistantTools(
+    AppDbContext db,
+    Hotspots hotspots,
+    RoutePlanner routes,
+    EzParkPlanner ezPark,
+    TransitService transit,
+    CityRates cityRates,
+    EventDescriptions descriptions,
+    IHttpClientFactory httpFactory,
+    ILogger<AssistantTools> log)
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    private static readonly string[] Weekdays = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"];
+    private static readonly string[] Months =
+        ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
+
+    public static readonly JsonArray Definitions = BuildDefinitions();
+
+    public static string DutchDate(DateTime local) =>
+        $"{Weekdays[(int)local.DayOfWeek]} {local.Day} {Months[local.Month - 1]} {local.Year}";
+
+    public async Task<string> ExecuteAsync(string name, JsonObject args, List<AssistantAction> actions, CancellationToken ct)
+    {
+        object result;
+        try
+        {
+            result = name switch
+            {
+                "list_parkings" => await ListParkings(args, ct),
+                "get_parking" => await GetParking(args, ct),
+                "get_stats" => await GetStats(ct),
+                "search_events" => await SearchEvents(args, ct),
+                "get_event" => await GetEvent(args, actions, ct),
+                "get_hotspots" => await GetHotspots(args, ct),
+                "plan_route" => await PlanRoute(args, actions, ct),
+                "open_page" => await OpenPage(args, actions, ct),
+                "set_map_options" => SetMapOptions(args, actions),
+                "get_about_info" => AboutInfo.Get(Text(args, "topic"), actions),
+                _ => new { error = $"Onbekende functie '{name}'." },
+            };
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            log.LogWarning(ex, "De assistent-functie {Tool} mislukte.", name);
+            result = new { error = "Dat lukte niet; probeer het later opnieuw." };
+        }
+        return JsonSerializer.Serialize(result, JsonOptions);
+    }
+
+    // ---------- parkings ----------
+
+    private async Task<object> ListParkings(JsonObject args, CancellationToken ct)
+    {
+        var kind = Filter(args, "kind");
+        var onlyWithSpace = Flag(args, "only_with_space") == true;
+        var query = Filter(args, "query");
+        // Kleine modellen sturen ook varianten als "least_busy_now" of "meeste_vrij".
+        var sortText = Text(args, "sort")?.ToLowerInvariant() ?? "";
+        var sort = sortText.Contains("busy") || sortText.Contains("druk") ? "least_busy"
+            : sortText.Contains("free") || sortText.Contains("vrij") ? "most_free" : "name";
+        var now = DateTime.UtcNow;
+
+        var rows = (await db.Parkings.Include(p => p.Status).AsNoTracking().Where(p => p.IsPublic).ToListAsync(ct))
+            .Select(p => p.ToDto(now))
+            // Fietsenstallingen alleen als erom gevraagd wordt: "welke parking" gaat over auto's.
+            .Where(p => kind is null ? p.Kind != "bicycle" : p.Kind == kind)
+            .Where(p => query is null || Normalize(p.Name).Contains(Normalize(query)))
+            .Where(p => !onlyWithSpace || p.Status is { Available: > 0 })
+            .ToList();
+
+        // Een taalmodel rekent slecht met lijsten; het minst drukke en het ruimste zijn daarom vooraf bepaald.
+        // Alleen open parkings met een verse, geloofwaardige meting komen daarvoor in aanmerking.
+        var ranked = rows.Where(p => p.Status is { IsOpen: true, IsStale: false, Occupancy: not null }).ToList();
+        var leastBusy = ranked.OrderBy(p => p.Status!.Occupancy).ThenByDescending(p => p.Status!.Available).FirstOrDefault();
+        var mostFree = ranked.OrderByDescending(p => p.Status!.Available).FirstOrDefault();
+
+        IEnumerable<ParkingDto> ordered = sort switch
+        {
+            "least_busy" => rows.OrderBy(p => p.Status?.Occupancy ?? short.MaxValue),
+            "most_free" => rows.OrderByDescending(p => p.Status?.Available ?? -1),
+            _ => rows.OrderBy(p => p.Kind).ThenBy(p => p.Name),
+        };
+
+        return new
+        {
+            count = rows.Count,
+            least_busy_now = leastBusy is null ? null : Summary(leastBusy),
+            most_free_spaces_now = mostFree is null ? null : Summary(mostFree),
+            parkings = ordered.Take(40).Select(Summary),
+            note = "Een parking zonder free_spaces heeft geen live meting; dan is alleen de capaciteit bekend. 'Minst druk' is de laagste bezettingsgraad.",
+        };
+    }
+
+    private async Task<object> GetParking(JsonObject args, CancellationToken ct)
+    {
+        var parking = await FindParking(Text(args, "parking"), ct);
+        if (parking is null) return new { error = "Die parking kennen we niet. Gebruik list_parkings om de namen te zien." };
+
+        var dto = parking.ToDto(DateTime.UtcNow);
+        var local = StreetParkingZones.LocalTime(DateTime.UtcNow);
+        var city = cityRates.For(dto.Slug, local);
+        decimal? hourly = city?.Periods.FirstOrDefault(p => p.Key == city.ActiveKey)?.HourlyEur;
+        return new
+        {
+            parking = Summary(dto),
+            url = dto.Url,
+            operator_name = dto.Operator,
+            opening_hours = dto.OpeningHours,
+            free_to_park = dto.IsFree,
+            hourly_rate_eur_now = hourly,
+            city_rate = city,
+            manual_rate = dto.ManualRate,
+        };
+    }
+
+    private async Task<object> GetStats(CancellationToken ct)
+    {
+        var result = await Endpoints.Api.Stats(db, ct);
+        return result is IValueHttpResult { Value: { } value } ? value : new { error = "Geen statistieken beschikbaar." };
+    }
+
+    private static object Summary(ParkingDto p) => new
+    {
+        slug = p.Slug,
+        name = p.Name,
+        type = p.Kind,
+        address = p.Address,
+        capacity = p.Capacity,
+        free_spaces = p.Status?.Available,
+        occupancy_percent = p.Status?.Occupancy,
+        open = p.Status?.IsOpen,
+        measurement_is_stale = p.Status?.IsStale,
+        in_low_emission_zone = p.InLowEmissionZone,
+    };
+
+    private async Task<Parking?> FindParking(string? text, CancellationToken ct)
+    {
+        if (text is null) return null;
+        var all = await db.Parkings.Include(p => p.Status).Include(p => p.ManualRate).AsNoTracking().ToListAsync(ct);
+        var wanted = Normalize(text);
+        return all.FirstOrDefault(p => p.Slug == text || Normalize(p.Name) == wanted)
+            ?? all.Where(p => wanted.Length >= 3 && (Normalize(p.Name).Contains(wanted) || wanted.Contains(Normalize(p.Name))))
+                  .OrderBy(p => p.Name.Length).FirstOrDefault();
+    }
+
+    // ---------- evenementen ----------
+
+    private async Task<object> SearchEvents(JsonObject args, CancellationToken ct)
+    {
+        var words = (Filter(args, "query") is { } q ? Normalize(q, keepSpaces: true) : "")
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var place = Filter(args, "place") is { } pl ? Normalize(pl) : null;
+        var kind = Filter(args, "kind") is { } k ? Normalize(k) : null;
+        var fromDate = Date(args, "from_date");
+        var toDate = Date(args, "to_date");
+        var includePast = Flag(args, "include_past") == true;
+        var popular = string.Equals(Text(args, "sort"), "popular", StringComparison.OrdinalIgnoreCase);
+        var limit = Math.Clamp(Int(args, "limit") ?? 8, 1, 15);
+        var now = DateTime.UtcNow;
+
+        var rows = (await db.Events.Include(e => e.Place).AsNoTracking().ToListAsync(ct))
+            .Select(e => (Entity: e, Dto: ToDto(e).Normalize(now)))
+            .Where(x => includePast || !x.Dto.IsPast)
+            .Where(x => !x.Dto.IsOnline)
+            .Where(x =>
+            {
+                var local = x.Dto.StartsAtUtc is { } s ? StreetParkingZones.LocalTime(s).Date : (DateTime?)null;
+                if (fromDate is not null && (local is null || local < fromDate.Value.ToDateTime(TimeOnly.MinValue))) return false;
+                if (toDate is not null && (local is null || local > toDate.Value.ToDateTime(TimeOnly.MinValue))) return false;
+                if (place is not null && !Normalize(x.Dto.Place ?? "").Contains(place)) return false;
+                if (kind is not null && !Normalize(x.Dto.Kind ?? "").Contains(kind)) return false;
+                var haystack = Normalize($"{x.Dto.Name} {x.Dto.Place} {x.Dto.Kind} {x.Dto.SocialSummary}", keepSpaces: true);
+                return words.All(haystack.Contains);
+            })
+            .ToList();
+
+        var ordered = popular
+            ? rows.OrderByDescending(x => (x.Dto.InterestedCount ?? 0) + (x.Dto.GoingCount ?? 0))
+            : rows.OrderBy(x => x.Dto.StartsAtUtc is null).ThenBy(x => x.Dto.StartsAtUtc);
+
+        return new
+        {
+            total_matches = rows.Count,
+            note = rows.Count == 0 ? "Geen evenementen gevonden voor deze criteria; probeer eventueel een ruimere periode." : null,
+            shown = Math.Min(limit, rows.Count),
+            events = ordered.Take(limit).Select(x => Summary(x.Dto)),
+        };
+    }
+
+    private async Task<object> GetEvent(JsonObject args, List<AssistantAction> actions, CancellationToken ct)
+    {
+        var wanted = Text(args, "event");
+        if (wanted is null) return new { error = "Geef de id of de naam van het evenement." };
+
+        var all = await db.Events.Include(e => e.Place).ToListAsync(ct);
+        var normalized = Normalize(wanted);
+        var e = all.FirstOrDefault(x => x.Id == wanted)
+            ?? all.Where(x => Normalize(x.Name) == normalized).FirstOrDefault()
+            ?? all.Where(x => normalized.Length >= 3 && Normalize(x.Name).Contains(normalized))
+                  .OrderBy(x => x.IsPast).ThenBy(x => x.StartsAtUtc).FirstOrDefault();
+        if (e is null) return new { error = "Dat evenement kennen we niet. Gebruik search_events om het te zoeken." };
+
+        if (e.DescriptionFetchedAtUtc is null)
+        {
+            var text = await descriptions.FetchAsync(e.Id, ct);
+            if (text is not null)
+            {
+                e.Description = text.Length == 0 ? null : text;
+                e.DescriptionFetchedAtUtc = DateTime.UtcNow;
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
+        // Wie naar één evenement vraagt, komt op de pagina van dat evenement terecht.
+        actions.Add(new AssistantAction("navigate", $"/events/{Uri.EscapeDataString(e.Id)}"));
+
+        var description = e.Description is { Length: > 1200 } d ? d[..1200] + "…" : e.Description;
+        return new { page_opened = true, details = Summary(ToDto(e).Normalize(DateTime.UtcNow)), description, social_summary = e.SocialSummary, went = e.WentCount };
+    }
+
+    private static EventDto ToDto(EventEntity e) => new(
+        e.Id, e.Url, e.Name, e.CoverImageUrl, e.CoverAccessibilityCaption, e.IsOnline, e.IsPast,
+        e.IsHappeningNow, e.StartsAtUtc, e.DayTimeLabel, e.Place?.Name,
+        e.Kind, e.SocialSummary, e.InterestedCount, e.GoingCount, e.WentCount, e.TicketPriceLabel);
+
+    private static object Summary(EventDto e)
+    {
+        string? when = null;
+        if (e.StartsAtUtc is { } s)
+        {
+            var local = StreetParkingZones.LocalTime(s);
+            when = $"{DutchDate(local)} om {local:HH:mm}";
+        }
+        return new
+        {
+            id = e.Id,
+            name = e.Name,
+            starts = when ?? e.DayTimeLabel,
+            starts_date = e.StartsAtUtc is { } d ? StreetParkingZones.LocalTime(d).ToString("yyyy-MM-dd") : null,
+            happening_now = e.IsHappeningNow,
+            place = e.Place,
+            kind = e.Kind,
+            price = e.TicketPriceLabel,
+            interested = e.InterestedCount,
+            going = e.GoingCount,
+            url = e.Url,
+        };
+    }
+
+    private async Task<object> GetHotspots(JsonObject args, CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        var today = Hotspots.DayOf(now);
+        var day = Date(args, "date") ?? today;
+        if (day < today.AddDays(-1) || day > today.AddDays(90))
+            return new { error = "Hotspots bestaan van gisteren tot negentig dagen vooruit." };
+
+        var result = await hotspots.ForDayAsync(day, now, ct);
+        return new
+        {
+            date = result.Date,
+            complete = result.Complete,
+            hotspots = result.Hotspots.Take(8).Select(h => new
+            {
+                name = h.Name,
+                interest = h.Interest,
+                busiest_of_the_day = h.Kind == Hotspots.KindTop,
+                events = h.Events.Take(3).Select(e => new { e.Id, e.Name, e.Interest }),
+            }),
+            note = result.Complete ? null : "Nog niet alle plaatsen zijn opgezocht; de lijst kan aangevuld worden.",
+        };
+    }
+
+    // ---------- routes ----------
+
+    private async Task<object> PlanRoute(JsonObject args, List<AssistantAction> actions, CancellationToken ct)
+    {
+        var ez = Flag(args, "ez_park") == true;
+        var mode = ez ? "car" : Text(args, "mode")?.ToLowerInvariant() ?? "foot";
+        if (mode is not ("foot" or "bike" or "car" or "transit")) return new { error = "Vervoermiddel moet foot, bike, car of transit zijn." };
+
+        var end = await ResolveAsync(Text(args, "to"), ct);
+        if (end is null) return new { error = "De bestemming werd niet gevonden. Vraag de gebruiker om een duidelijker adres of plaats." };
+        var start = Text(args, "from") is { } f ? await ResolveAsync(f, ct) : null;
+        if (Text(args, "from") is not null && start is null) return new { error = "Het vertrekpunt werd niet gevonden." };
+
+        var depart = Math.Clamp(Int(args, "depart_in_minutes") ?? 0, 0, 720);
+        var lez = Flag(args, "avoid_lez") ?? (ez ? true : null);
+        if (mode != "car") lez = null;
+
+        // Eén actie met alle opties: het scherm zet ze en berekent en tekent de route zelf.
+        actions.Add(new AssistantAction("route", "/route", Start: start, End: end, Mode: mode, EzPark: ez,
+            Lez: lez, Charging: mode == "car" ? Flag(args, "show_charging_stations") : null,
+            RentalBikes: mode == "bike" ? Flag(args, "show_rental_bikes") : null,
+            Works: Flag(args, "show_roadworks"), DepartInMinutes: depart > 0 ? depart : null));
+
+        if (start is null)
+            return new { opened = true, destination = end.Label, note = "De routepagina is geopend met de bestemming ingevuld. De browser probeert de locatie van de gebruiker als start te gebruiken; als dat niet lukt moet de gebruiker een startpunt kiezen. De route en duur zijn nog niet berekend." };
+
+        if (ez) return await EzParkSummary(start, end, depart, lez ?? true, ct);
+
+        if (mode == "transit")
+        {
+            var r = await transit.PlanAsync(start.Lat, start.Lon, end.Lat, end.Lon, ct, DateTime.Now.AddMinutes(depart));
+            return r is null
+                ? new { opened = true, error = "Er is geen OV-route gevonden." }
+                : (object)new
+                {
+                    opened = true, mode, from = start.Label, to = end.Label,
+                    minutes = Math.Round(r.DurationMinutes), departs = r.DepartureAt.ToString("HH:mm"), arrives = r.ArrivalAt.ToString("HH:mm"),
+                    legs = r.Legs.Select(l => $"{l.DepartureAt:HH:mm} {(l.Line is null ? l.Mode : $"{l.Mode} {l.Line}")}: {l.From} → {l.To}"),
+                };
+        }
+
+        var apiMode = mode switch { "car" => "car", "bike" => "cycling-regular", _ => "foot-walking" };
+        var route = await routes.PlanAsync(start.Lat, start.Lon, end.Lat, end.Lon, apiMode, mode == "car" && lez == true, ct);
+        return route is null
+            ? new { opened = true, error = "De route kon niet berekend worden." }
+            : new
+            {
+                opened = true, mode, from = start.Label, to = end.Label,
+                km = Math.Round(route.DistanceKm, 1), minutes = Math.Round(route.DurationMinutes),
+                summary = route.RouteSummary, lez_warning = route.LezWarning,
+            };
+    }
+
+    private async Task<object> EzParkSummary(AssistantPlace start, AssistantPlace end, int depart, bool avoidLez, CancellationToken ct)
+    {
+        var result = await ezPark.PlanAsync(new EzParkRequest(start.Lat, start.Lon, end.Lat, end.Lon, depart, avoidLez), ct);
+        if (result is null || result.Options.Length == 0)
+            return new { opened = true, error = "EZ Park vond geen parking.", warning = result?.Warning };
+
+        return new
+        {
+            opened = true,
+            from = start.Label,
+            to = end.Label,
+            warning = result.Warning,
+            options = result.Options.Take(3).Select(o =>
+            {
+                var best = o.Variants.OrderBy(v => v.TotalMinutes).FirstOrDefault();
+                var city = cityRates.For(o.Slug, StreetParkingZones.LocalTime(DateTime.UtcNow));
+                return new
+                {
+                    parking = o.Name,
+                    free_spaces = o.Available,
+                    capacity = o.Capacity,
+                    drive_minutes = Math.Round(o.DriveMinutes),
+                    then = best is null ? null : $"{(best.Type == "walk" ? "te voet" : "met het openbaar vervoer")} naar de bestemming",
+                    total_minutes = best is null ? (double?)null : Math.Round(best.TotalMinutes),
+                    hourly_rate_eur = city?.Periods.FirstOrDefault(p => p.Key == city.ActiveKey)?.HourlyEur ?? o.ManualRate?.WeekdayHourlyEur,
+                };
+            }),
+        };
+    }
+
+    // ---------- scherm ----------
+
+    private static readonly Dictionary<string, string> Pages = new()
+    {
+        ["events"] = "/events",
+        ["route"] = "/route",
+        ["friends"] = "/vrienden",
+        ["about"] = "/over",
+    };
+
+    private async Task<object> OpenPage(JsonObject args, List<AssistantAction> actions, CancellationToken ct)
+    {
+        var page = Text(args, "page")?.ToLowerInvariant();
+        var target = Text(args, "target");
+
+        switch (page)
+        {
+            case "parking":
+                var parking = await FindParking(target, ct);
+                if (parking is null) return new { error = "Die parking kennen we niet." };
+                actions.Add(new AssistantAction("navigate", $"/parking/{Uri.EscapeDataString(parking.Slug)}"));
+                return new { opened = parking.Name };
+            case "event":
+                if (target is null) return new { error = "Geef de id of de naam van het evenement." };
+                var events = await db.Events.AsNoTracking().ToListAsync(ct);
+                var wanted = Normalize(target);
+                var e = events.FirstOrDefault(x => x.Id == target)
+                    ?? events.Where(x => wanted.Length >= 3 && Normalize(x.Name).Contains(wanted)).OrderBy(x => x.IsPast).ThenBy(x => x.StartsAtUtc).FirstOrDefault();
+                if (e is null) return new { error = "Dat evenement kennen we niet." };
+                actions.Add(new AssistantAction("navigate", $"/events/{Uri.EscapeDataString(e.Id)}"));
+                return new { opened = e.Name };
+            default:
+                if (page is null || !Pages.TryGetValue(page, out var path))
+                    return new { error = "Pagina moet events, route, friends, about, parking of event zijn." };
+                actions.Add(new AssistantAction("navigate", path));
+                return new { opened = page };
+        }
+    }
+
+    private static object SetMapOptions(JsonObject args, List<AssistantAction> actions)
+    {
+        var lez = Flag(args, "low_emission_zone");
+        var charging = Flag(args, "charging_stations");
+        var bikes = Flag(args, "rental_bikes");
+        var works = Flag(args, "roadworks");
+        var ez = Flag(args, "ez_park");
+        if (lez is null && charging is null && bikes is null && works is null && ez is null)
+            return new { error = "Geef minstens één kaartoptie op." };
+
+        actions.Add(new AssistantAction("route", "/route", EzPark: ez, Lez: lez, Charging: charging, RentalBikes: bikes, Works: works));
+        return new { applied = new { low_emission_zone = lez, charging_stations = charging, rental_bikes = bikes, roadworks = works, ez_park = ez } };
+    }
+
+    // ---------- plaatsen opzoeken ----------
+
+    private async Task<AssistantPlace?> ResolveAsync(string? text, CancellationToken ct)
+    {
+        if (text is null) return null;
+
+        var parking = await FindParking(text, ct);
+        if (parking is not null) return new AssistantPlace(parking.Latitude, parking.Longitude, parking.Name);
+
+        using var http = httpFactory.CreateClient();
+        http.Timeout = TimeSpan.FromSeconds(8);
+        var addressLike = text.Any(char.IsDigit);
+        try
+        {
+            if (addressLike && await FlemishAsync(http, text, ct) is { } address) return address;
+            if (await PlaceLookup.FindAsync(http, text, ct) is { } place) return new AssistantPlace(place.Lat, place.Lon, text);
+            return addressLike ? null : await FlemishAsync(http, text, ct);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            log.LogWarning(ex, "Plaats opzoeken voor de assistent mislukte.");
+            return null;
+        }
+    }
+
+    private static async Task<AssistantPlace?> FlemishAsync(HttpClient http, string text, CancellationToken ct)
+    {
+        var q = text.Contains("gent", StringComparison.OrdinalIgnoreCase) ? text : $"{text} Gent";
+        using var res = await http.GetAsync($"https://geo.api.vlaanderen.be/geolocation/v4/Location?c=5&q={Uri.EscapeDataString(q)}", ct);
+        if (!res.IsSuccessStatusCode) return null;
+
+        using var doc = await JsonDocument.ParseAsync(await res.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        if (!doc.RootElement.TryGetProperty("LocationResult", out var hits)) return null;
+
+        JsonElement? chosen = null;
+        foreach (var hit in hits.EnumerateArray())
+        {
+            chosen ??= hit;
+            if (hit.TryGetProperty("Municipality", out var m) && string.Equals(m.GetString(), "Gent", StringComparison.OrdinalIgnoreCase))
+            {
+                chosen = hit;
+                break;
+            }
+        }
+        if (chosen is not { } c || !c.TryGetProperty("Location", out var loc)) return null;
+        return new AssistantPlace(
+            loc.GetProperty("Lat_WGS84").GetDouble(),
+            loc.GetProperty("Lon_WGS84").GetDouble(),
+            c.TryGetProperty("FormattedAddress", out var label) ? label.GetString() ?? text : text);
+    }
+
+    // ---------- argumenten ----------
+
+    // Kleine modellen sturen getallen en booleans soms als tekst; daarom lezen we alles tolerant.
+    private static string? Text(JsonObject a, string key) =>
+        a[key] is JsonValue v && v.ToString().Trim() is { Length: > 0 } s && !s.Equals("null", StringComparison.OrdinalIgnoreCase) ? s : null;
+
+    // Kleine modellen vullen een filter graag in met "alles" of "geen"; dat betekent: niet filteren.
+    private static readonly HashSet<string> NoFilter = ["alles", "all", "any", "geen", "none", "n/a", "na", "onbekend", "unknown", "evenement", "evenementen", "event", "events"];
+
+    private static string? Filter(JsonObject a, string key) =>
+        Text(a, key) is { } v && !NoFilter.Contains(v.Trim().ToLowerInvariant()) ? v : null;
+
+    private static bool? Flag(JsonObject a, string key) => Text(a, key)?.ToLowerInvariant() switch
+    {
+        "true" or "ja" or "yes" or "1" => true,
+        "false" or "nee" or "no" or "0" => false,
+        _ => null,
+    };
+
+    private static int? Int(JsonObject a, string key) =>
+        int.TryParse(Text(a, key), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    private static DateOnly? Date(JsonObject a, string key) =>
+        DateOnly.TryParseExact(Text(a, key), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : null;
+
+    /// <summary>Kleine letters zonder accenten en leestekens, zodat "Sint-Pietersplein" en "sint pietersplein" gelijk zijn.</summary>
+    public static string Normalize(string value, bool keepSpaces = false)
+    {
+        var sb = new System.Text.StringBuilder(value.Length);
+        foreach (var ch in value.Normalize(System.Text.NormalizationForm.FormD))
+        {
+            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
+            if (char.IsLetterOrDigit(ch)) sb.Append(char.ToLowerInvariant(ch));
+            else if (keepSpaces && sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
+        }
+        return sb.ToString().Trim();
+    }
+
+    // ---------- definities voor het model ----------
+
+    private static JsonArray BuildDefinitions()
+    {
+        static JsonObject P(string type, string description, params string[] values)
+        {
+            var p = new JsonObject { ["type"] = type, ["description"] = description };
+            if (values.Length > 0) p["enum"] = new JsonArray(values.Select(v => (JsonNode)JsonValue.Create(v)!).ToArray());
+            return p;
+        }
+
+        static JsonObject Tool(string name, string description, JsonObject? properties = null, params string[] required) => new()
+        {
+            ["type"] = "function",
+            ["function"] = new JsonObject
+            {
+                ["name"] = name,
+                ["description"] = description,
+                ["parameters"] = new JsonObject
+                {
+                    ["type"] = "object",
+                    ["properties"] = properties ?? new JsonObject(),
+                    ["required"] = new JsonArray(required.Select(r => (JsonNode)JsonValue.Create(r)!).ToArray()),
+                },
+            },
+        };
+
+        return new JsonArray(
+            Tool("list_parkings",
+                "Lijst van de parkings en park-and-rides in Gent met de live bezetting. Het antwoord bevat least_busy_now (de minst drukke parking nu) en most_free_spaces_now (de meeste vrije plaatsen). Gebruik dit voor vragen als 'welke parking is het minst druk' of 'waar is nog plaats'.",
+                new JsonObject
+                {
+                    ["kind"] = P("string", "Soort plek.", "garage", "park-and-ride", "bicycle"),
+                    ["only_with_space"] = P("boolean", "Alleen plekken met minstens één vrije plaats."),
+                    ["query"] = P("string", "Deel van de naam."),
+                    ["sort"] = P("string", "Volgorde: least_busy (laagste bezetting eerst), most_free (meeste vrije plaatsen eerst) of name.", "least_busy", "most_free", "name"),
+                }),
+            Tool("get_parking",
+                "Alle details van één parking: bezetting, adres, openingsuren en tarieven.",
+                new JsonObject { ["parking"] = P("string", "Naam of slug van de parking.") }, "parking"),
+            Tool("get_stats", "Totaal aantal vrije autoplaatsen en de gemiddelde bezetting over alle gemeten parkings."),
+            Tool("search_events",
+                "Zoek evenementen in Gent in de databank en geef hun namen, tijd en plaats. Gebruik dit voor elke vraag naar evenementen op een dag, in een periode, op een plek of van een soort, bijvoorbeeld 'welke evenementen zijn er op oudejaarsavond'. Voor één dag: from_date en to_date gelijk.",
+                new JsonObject
+                {
+                    ["query"] = P("string", "Zoekwoorden uit de naam, plaats of soort."),
+                    ["from_date"] = P("string", "Vanaf deze datum, jjjj-mm-dd."),
+                    ["to_date"] = P("string", "Tot en met deze datum, jjjj-mm-dd."),
+                    ["place"] = P("string", "Naam van de zaal of plaats."),
+                    ["kind"] = P("string", "Soort evenement, bijvoorbeeld muziek of theater."),
+                    ["sort"] = P("string", "Volgorde: soon (eerstvolgende, standaard) of popular (meeste interesse).", "soon", "popular"),
+                    ["limit"] = P("integer", "Hoeveel evenementen, 1 tot 15."),
+                    ["include_past"] = P("boolean", "Ook voorbije evenementen."),
+                }),
+            Tool("get_event",
+                "Alle details van één evenement uit de databank (beschrijving, tijd, plaats, prijs, interesse). De gebruiker wordt daarbij naar de pagina van dat evenement gebracht. Gebruik dit zodra de vraag over één bepaald evenement gaat.",
+                new JsonObject { ["event"] = P("string", "De id of de naam van het evenement.") }, "event"),
+            Tool("get_hotspots",
+                "Waar het op een dag druk wordt in Gent, gebaseerd op de evenementen.",
+                new JsonObject { ["date"] = P("string", "jjjj-mm-dd; standaard vandaag.") }),
+            Tool("plan_route",
+                "Plan een route met het gekozen vervoermiddel en toon ze op de kaart van de routepagina. Dit is de enige functie voor routes: te voet, fiets, auto, openbaar vervoer en EZ Park (parkeren en dan verder). Zonder 'from' start de route bij de locatie van de gebruiker.",
+                new JsonObject
+                {
+                    ["to"] = P("string", "Bestemming: adres, plaats, evenementzaal of parking."),
+                    ["from"] = P("string", "Vertrekpunt; laat weg om de locatie van de gebruiker te gebruiken."),
+                    ["mode"] = P("string", "Vervoermiddel: foot (te voet), bike (fiets), car (auto) of transit (bus/tram).", "foot", "bike", "car", "transit"),
+                    ["depart_in_minutes"] = P("integer", "Over hoeveel minuten de gebruiker vertrekt (0 tot 720); standaard nu."),
+                    ["ez_park"] = P("boolean", "EZ Park: de beste open parking bij de bestemming, daarna te voet of met het OV verder. Geldt voor de auto."),
+                    ["avoid_lez"] = P("boolean", "Alleen auto: de lage-emissiezone vermijden."),
+                    ["show_charging_stations"] = P("boolean", "Alleen auto: laadpalen tonen."),
+                    ["show_rental_bikes"] = P("boolean", "Alleen fiets: deelfietsen (Dott, Bolt) tonen."),
+                    ["show_roadworks"] = P("boolean", "Wegenwerken op de kaart tonen."),
+                }, "to"),
+            Tool("open_page",
+                "Open een pagina van de site voor de gebruiker.",
+                new JsonObject
+                {
+                    ["page"] = P("string", "De pagina.", "events", "route", "friends", "about", "parking", "event"),
+                    ["target"] = P("string", "Alleen bij parking of event: de naam of id."),
+                }, "page"),
+            Tool("get_about_info",
+                "Informatie van de Over-pagina: waar de gegevens vandaan komen, welke datasets er zijn, wat de site niet is, hoe ze kloppen en wie het maakte. Gebruik dit voor vragen over de site zelf.",
+                new JsonObject { ["topic"] = P("string", "Onderwerp.", "source", "limitations", "accuracy", "data", "origin", "all") }),
+            Tool("set_map_options",
+                "Zet kaartopties aan of uit op de routepagina: lage-emissiezone, laadpalen, deelfietsen, wegenwerken of EZ Park.",
+                new JsonObject
+                {
+                    ["low_emission_zone"] = P("boolean", "De lage-emissiezone tonen en vermijden."),
+                    ["charging_stations"] = P("boolean", "Laadpalen tonen."),
+                    ["rental_bikes"] = P("boolean", "Deelfietsen tonen (bij fietsroutes)."),
+                    ["roadworks"] = P("boolean", "Wegenwerken tonen."),
+                    ["ez_park"] = P("boolean", "EZ Park aan of uit."),
+                }));
+    }
+}
