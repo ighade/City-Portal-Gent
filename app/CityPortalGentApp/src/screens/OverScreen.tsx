@@ -58,16 +58,15 @@ export function OverScreen({ footer }: { footer?: ReactNode }) {
     <Screen>
       <PageHead
         title="Over City Portal Gent"
-        subtitle="Ontdek waar de gegevens vandaan komen en hoe ze worden gebruikt."
+        subtitle="Waar de gegevens vandaan komen en hoe de app ze gebruikt."
       />
 
       <Card>
         <H2>Parkeergegevens</H2>
         <P>
-          De parkeergegevens zijn afkomstig van het open dataportaal van
+          De parkeerinformatie op de kaart komt van het open dataportaal van
           Stad Gent, beschikbaar via{' '}
           <A href="https://open.stad.gent">open.stad.gent</A>.
-          Deze gegevens vormen de basis voor de parkeerinformatie op de kaart.
         </P>
 
         <Li>
@@ -95,11 +94,10 @@ export function OverScreen({ footer }: { footer?: ReactNode }) {
 
         <H2>Routeplanning</H2>
         <P>
-          Voor het berekenen van routes maakt deze toepassing gebruik van{' '}
+          De app berekent routes met{' '}
           <A href="https://openrouteservice.org/">
             OpenRouteService
           </A>.
-          Deze dienst wordt gebruikt om routes te bepalen tussen locaties.
           De voorgestelde route kan verschillen naargelang de gekozen
           vervoerswijze en de beschikbare routegegevens.
         </P>
@@ -116,25 +114,18 @@ export function OverScreen({ footer }: { footer?: ReactNode }) {
         <P>
           GTFS is een standaardformaat voor openbaarvervoergegevens.
           Het bevat onder meer informatie over lijnen, haltes en
-          dienstregelingen. De weergegeven informatie is afhankelijk
-          van de inhoud en actualiteit van de aangeleverde feed.
+          dienstregelingen.
         </P>
 
         <H2>Evenementen</H2>
         <P>
-          Evenementen worden verzameld met behulp van SocialFetch.
-          Daarnaast kunnen evenementen ook handmatig worden toegevoegd
-          via het beheerdersaccount. Zo kunnen evenementen worden opgenomen
-          wanneer ze niet automatisch worden gevonden of wanneer
-          aanvullende informatie nodig is.
-        </P>
-        <P>
-          De volledigheid en actualiteit van de evenementenkalender
-          zijn afhankelijk van de beschikbare brongegevens en eventuele
-          handmatige aanvullingen.
+          SocialFetch verzamelt de evenementen automatisch. Via het
+          beheerdersaccount kan een beheerder ook zelf evenementen
+          toevoegen, bijvoorbeeld als SocialFetch ze niet vindt of als er
+          informatie ontbreekt.
         </P>
 
-        <H2>Wat je moet weten</H2>
+        <H2>Beperkingen</H2>
         <Li>
           <B>Niet alle gegevens zijn realtime.</B> Parkeerbezetting,
           parkeerprijzen, routegegevens, openbaar vervoer en evenementen
@@ -161,7 +152,7 @@ export function OverScreen({ footer }: { footer?: ReactNode }) {
           betrouwbaarheid van de gebruikte diensten.
         </Li>
 
-        <H2>De gegevens zelf</H2>
+        <H2>Gegevens via de API</H2>
         <P>
           De parkeerinformatie die deze toepassing via haar API aanbiedt,
           kan ook rechtstreeks worden opgevraagd als{' '}
@@ -203,8 +194,7 @@ export function OverScreen({ footer }: { footer?: ReactNode }) {
 
         {meta && (
           <Txt variant="smallMuted" style={{ marginTop: 6 }}>
-            De gegevens worden volgens de ingestelde synchronisatie
-            opgehaald. De frequentie kan verschillen per gegevensbron.
+            De ophaalfrequentie kan per gegevensbron verschillen.
             {` De parkeerdata wordt standaard elke ${
               meta.refreshMinutes ?? 5
             } minuten bijgewerkt.`}

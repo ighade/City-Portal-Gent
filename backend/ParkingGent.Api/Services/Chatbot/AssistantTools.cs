@@ -41,6 +41,9 @@ public sealed class AssistantTools(
     EzParkPlanner ezPark,
     TransitService transit,
     CityRates cityRates,
+    Trends trends,
+    StreetParkingZones streetParking,
+    GentOpenData gent,
     EventDescriptions descriptions,
     IHttpClientFactory httpFactory,
     ILogger<AssistantTools> log)
@@ -68,6 +71,9 @@ public sealed class AssistantTools(
             {
                 "list_parkings" => await ListParkings(args, ct),
                 "get_parking" => await GetParking(args, ct),
+                "get_parking_trend" => await GetParkingTrend(args, ct),
+                "get_street_parking" => await GetStreetParking(args, ct),
+                "get_roadworks" => await GetRoadworks(args, ct),
                 "get_stats" => await GetStats(ct),
                 "search_events" => await SearchEvents(args, ct),
                 "get_event" => await GetEvent(args, actions, ct),
@@ -154,6 +160,92 @@ public sealed class AssistantTools(
             hourly_rate_eur_now = hourly,
             city_rate = city,
             manual_rate = dto.ManualRate,
+            temporarily_closed = dto.Status?.TemporarilyClosed,
+            measured_at_utc = dto.Status?.MeasuredAtUtc,
+            has_live_data = dto.HasLiveData,
+            public_access = dto.IsPublic,
+            rate_note = city is null && dto.ManualRate is null && dto.IsFree != true
+                ? "Voor deze parking zijn geen tarieven beschikbaar; dit betekent niet dat parkeren gratis is."
+                : null,
+        };
+    }
+
+    private async Task<object> GetParkingTrend(JsonObject args, CancellationToken ct)
+    {
+        var parking = await FindParking(Text(args, "parking"), ct);
+        if (parking is null) return new { error = "Die parking kennen we niet. Gebruik list_parkings om de namen te zien." };
+
+        var weekday = Int(args, "weekday");
+        var hour = Int(args, "hour");
+        if ((Text(args, "weekday") is not null && weekday is not (>= 0 and <= 6)) ||
+            (Text(args, "hour") is not null && hour is not (>= 0 and <= 23)))
+            return new { error = "Weekdag moet 0 tot 6 zijn (maandag is 0) en uur 0 tot 23." };
+
+        var trend = await trends.ForParkingAsync(parking.Slug, 60, ct);
+        if (trend is null) return new { error = "De parkeertrend is niet beschikbaar." };
+        var cells = trend.Cells
+            .Where(c => (weekday is null || c.Weekday == weekday) && (hour is null || c.Hour == hour))
+            .ToArray();
+        static object Cell(TrendCellDto c) => new
+            {
+                weekday = Weekdays[(c.Weekday + 1) % 7],
+                hour = c.Hour,
+                average_occupancy_percent = c.Occupancy,
+                samples = c.Samples,
+            };
+        return new
+        {
+            parking = parking.Name,
+            days = trend.Days,
+            quietest_periods = cells.OrderBy(c => c.Occupancy).ThenBy(c => c.Weekday).ThenBy(c => c.Hour).Take(5).Select(Cell),
+            busiest_periods = cells.OrderByDescending(c => c.Occupancy).ThenBy(c => c.Weekday).ThenBy(c => c.Hour).Take(5).Select(Cell),
+            note = cells.Length == 0
+                ? "Onvoldoende historische metingen voor deze periode."
+                : "Historische gemiddelden, geen voorspelling of actuele bezetting. Alleen uren met minstens drie metingen.",
+        };
+    }
+
+    private async Task<object> GetStreetParking(JsonObject args, CancellationToken ct)
+    {
+        var address = Text(args, "address");
+        if (address is null) return new { error = "Geef een adres of plaats in Gent op." };
+        var place = await ResolveAsync(address, ct);
+        if (place is null) return new { error = "De plaats werd niet gevonden. Vraag om een duidelijker adres." };
+
+        var zone = await streetParking.FindAsync(place.Lat, place.Lon, StreetParkingZones.LocalTime(DateTime.UtcNow), ct);
+        return zone is null
+            ? new { address = place.Label, error = "Geen tariefzone beschikbaar voor deze plaats; dit betekent niet dat parkeren gratis is." }
+            : (object)new
+            {
+                address = place.Label,
+                street_parking = zone,
+                note = "De indicatie of parkeren nu betalend is houdt geen rekening met feestdagen. Verkeersborden hebben voorrang.",
+            };
+    }
+
+    private async Task<object> GetRoadworks(JsonObject args, CancellationToken ct)
+    {
+        var address = Text(args, "location");
+        if (address is null) return new { error = "Geef een adres, plaats of parking in Gent op." };
+        var place = await ResolveAsync(address, ct);
+        if (place is null) return new { error = "De plaats werd niet gevonden. Vraag om een duidelijker adres." };
+        var works = await gent.GetNearbyRoadworksAsync(place.Lat, place.Lon, ct);
+        static string? Short(string? text) => text is { Length: > 200 } ? text[..200] + "…" : text;
+        return new
+        {
+            location = place.Label,
+            radius_meters = 500,
+            total_zones = works.Total,
+            works = works.Works.Select(w => new
+            {
+                description = Short(w.Description),
+                consequences = Short(w.Consequences),
+                owner = Short(w.Owner),
+                w.Start,
+                w.End,
+                url = Short(w.Url),
+            }),
+            note = "Lopende hinderzones binnen 500 meter; maximaal de acht dichtstbijzijnde. Een hinderzone is niet noodzakelijk een afzonderlijke werf of een blokkade van de parking. Ontbrekende informatie is onbekend.",
         };
     }
 
@@ -180,7 +272,22 @@ public sealed class AssistantTools(
     private async Task<Parking?> FindParking(string? text, CancellationToken ct)
     {
         if (text is null) return null;
+        var parkingPath = false;
+        if (Uri.TryCreate(text, UriKind.Absolute, out var url) && url.Scheme is "http" or "https")
+        {
+            text = url.AbsolutePath;
+            if (!text.StartsWith("/parking/", StringComparison.OrdinalIgnoreCase)) return null;
+        }
+        if (text.StartsWith("/parking/", StringComparison.OrdinalIgnoreCase))
+        {
+            var path = text.Split('?', '#')[0].TrimEnd('/');
+            var slug = Uri.UnescapeDataString(path["/parking/".Length..]);
+            if (slug.Length == 0 || slug.Contains('/')) return null;
+            text = slug;
+            parkingPath = true;
+        }
         var all = await db.Parkings.Include(p => p.Status).Include(p => p.ManualRate).AsNoTracking().ToListAsync(ct);
+        if (parkingPath) return all.FirstOrDefault(p => p.Slug.Equals(text, StringComparison.OrdinalIgnoreCase));
         var wanted = Normalize(text);
         return all.FirstOrDefault(p => p.Slug == text || Normalize(p.Name) == wanted)
             ?? all.Where(p => wanted.Length >= 3 && (Normalize(p.Name).Contains(wanted) || wanted.Contains(Normalize(p.Name))))
@@ -578,8 +685,22 @@ public sealed class AssistantTools(
                     ["sort"] = P("string", "Volgorde: least_busy (laagste bezetting eerst), most_free (meeste vrije plaatsen eerst) of name.", "least_busy", "most_free", "name"),
                 }),
             Tool("get_parking",
-                "Alle details van één parking: bezetting, adres, openingsuren en tarieven.",
-                new JsonObject { ["parking"] = P("string", "Naam of slug van de parking.") }, "parking"),
+                "Alle details van één parking: bezetting, adres, openingsuren en beschikbare tarieven.",
+                new JsonObject { ["parking"] = P("string", "Naam, slug of URL van de parking.") }, "parking"),
+            Tool("get_parking_trend",
+                "Historische gemiddelde bezetting van één parking per weekdag en uur. Gebruik voor vragen wanneer het gewoonlijk rustig of druk is; dit is geen voorspelling.",
+                new JsonObject
+                {
+                    ["parking"] = P("string", "Naam of slug van de parking."),
+                    ["weekday"] = P("integer", "Weekdag: maandag 0 tot zondag 6. Laat weg voor alle dagen."),
+                    ["hour"] = P("integer", "Lokaal uur van 0 tot 23. Laat weg voor alle uren."),
+                }, "parking"),
+            Tool("get_street_parking",
+                "Zoek de indicatieve parkeerzone, regels en tarieven voor parkeren op straat bij een adres of plaats in Gent; niet voor tarieven van een parkeergarage.",
+                new JsonObject { ["address"] = P("string", "Adres of plaats in Gent.") }, "address"),
+            Tool("get_roadworks",
+                "Zoek lopende wegenwerken en hinderzones binnen 500 meter van een parking, adres of plaats in Gent. Dit bepaalt niet of een parking bereikbaar is.",
+                new JsonObject { ["location"] = P("string", "Naam, URL of adres van de parking of plaats.") }, "location"),
             Tool("get_stats", "Totaal aantal vrije autoplaatsen en de gemiddelde bezetting over alle gemeten parkings."),
             Tool("search_events",
                 "Zoek evenementen in Gent in de databank en geef hun namen, tijd en plaats. Gebruik dit voor elke vraag naar evenementen op een dag, in een periode, op een plek of van een soort, bijvoorbeeld 'welke evenementen zijn er op oudejaarsavond'. Voor één dag: from_date en to_date gelijk.",

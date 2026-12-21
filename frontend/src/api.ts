@@ -105,7 +105,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 
 export const api = {
   assistant: {
-    chat: (messages: AssistantMessage[]) => call<AssistantReply>('POST', '/api/assistant/chat', { messages }),
+    chat: (messages: AssistantMessage[], parkingSlug?: string) => call<AssistantReply>('POST', '/api/assistant/chat', { messages, parkingSlug }),
   },
   parkings: () => call<Parking[]>('GET', '/api/parkings'),
   parking: (slug: string) => call<Parking>('GET', `/api/parkings/${slug}`),
