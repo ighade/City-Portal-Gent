@@ -688,3 +688,77 @@ public class FriendsSocialTests(FriendsFactory factory) : IClassFixture<FriendsF
         Assert.DoesNotContain(events, e => e.GetProperty("id").GetString() == "ev-undated");
     }
 }
+
+public class PasswordResetTests(FriendsFactory factory) : IClassFixture<FriendsFactory>
+{
+    private async Task<string?> TokenForAsync(string email)
+    {
+        await factory.NewClient().PostAsJsonAsync("/api/friends/forgot-password", new { email });
+        string? text = null;
+        for (var i = 0; i < 50 && text is null; i++)
+        {
+            text = factory.Mail.Sent.LastOrDefault(m => m.To == email).Text;
+            if (text is null) await Task.Delay(100);
+        }
+        return text is null ? null : System.Text.RegularExpressions.Regex.Match(text, "token=([0-9A-F]{64})").Groups[1].Value;
+    }
+
+    [Fact]
+    public async Task Reset_link_sets_a_new_password_once_and_ends_old_sessions()
+    {
+        var person = await factory.RegisterAsync();
+        var token = await TokenForAsync($"{person.Username}@example.be");
+        Assert.NotNull(token);
+
+        var reset = await factory.NewClient().PostAsJsonAsync("/api/friends/reset-password", new { token, password = "nieuwWachtwoord1" });
+        Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await person.Client.GetAsync("/api/friends/me")).StatusCode);
+        var login = await factory.NewClient().PostAsJsonAsync("/api/friends/login", new { identifier = person.Username, password = "nieuwWachtwoord1" });
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+
+        var again = await factory.NewClient().PostAsJsonAsync("/api/friends/reset-password", new { token, password = "nogEenKeer123" });
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
+    }
+
+    [Fact]
+    public async Task Unknown_address_gets_the_same_answer_and_no_mail()
+    {
+        var email = $"{Friendly.Unique()}@example.be";
+        var response = await factory.NewClient().PostAsJsonAsync("/api/friends/forgot-password", new { email });
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        await Task.Delay(300);
+        Assert.DoesNotContain(factory.Mail.Sent, m => m.To == email);
+    }
+
+    [Fact]
+    public async Task Expired_token_is_rejected()
+    {
+        var person = await factory.RegisterAsync();
+        var token = await TokenForAsync($"{person.Username}@example.be");
+        await factory.WithDbAsync(async db =>
+        {
+            foreach (var t in db.PasswordResetTokens) t.ExpiresAtUtc = DateTime.UtcNow.AddMinutes(-1);
+            await db.SaveChangesAsync();
+        });
+        var reset = await factory.NewClient().PostAsJsonAsync("/api/friends/reset-password", new { token, password = "nieuwWachtwoord1" });
+        Assert.Equal(HttpStatusCode.BadRequest, reset.StatusCode);
+    }
+}
+
+public class ResetLinkTests
+{
+    private static readonly ParkingGent.Api.Services.MailOptions Options = new()
+    {
+        ResetUrl = "https://parking.gent/reset-password",
+        AllowedOrigins = ["https://test.parking.gent"],
+    };
+
+    [Theory]
+    [InlineData("https://test.parking.gent", "https://test.parking.gent/reset-password?token=T")]
+    [InlineData("https://parking.gent", "https://parking.gent/reset-password?token=T")]
+    [InlineData("https://evil.example", "https://parking.gent/reset-password?token=T")]
+    [InlineData(null, "https://parking.gent/reset-password?token=T")]
+    public void Link_follows_only_allowed_origins(string? origin, string expected) =>
+        Assert.Equal(expected, Options.BuildResetLink(origin, "T"));
+}

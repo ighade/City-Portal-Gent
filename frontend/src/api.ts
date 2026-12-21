@@ -137,6 +137,9 @@ export const api = {
     login: (identifier: string, password: string) =>
       call<FriendSessionInfo>('POST', '/api/friends/login', { identifier, password }),
     logout: () => call<void>('POST', '/api/friends/logout'),
+    forgotPassword: (email: string) => call<void>('POST', '/api/friends/forgot-password', { email }),
+    resetPassword: (token: string, password: string) =>
+      call<void>('POST', '/api/friends/reset-password', { token, password }),
     settings: (b: { shareLocation?: boolean; showFriendsOnMap?: boolean; avatar?: string; clearAvatar?: boolean }) =>
       call<FriendMe>('PUT', '/api/friends/me', b),
     location: (lat: number, lon: number) => call<void>('POST', '/api/friends/location', { lat, lon }),

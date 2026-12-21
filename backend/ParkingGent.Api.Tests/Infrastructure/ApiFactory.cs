@@ -31,6 +31,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public StubHandler Transit { get; } = new();
     public StubHandler CityPage { get; } = new();
     public StubHandler Ollama { get; } = new();
+    public FakeMailSender Mail { get; } = new();
 
     protected virtual string EnvironmentName => "Testing";
 
@@ -78,6 +79,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IHostedService>();
+            services.RemoveAll<IMailSender>();
+            services.AddSingleton<IMailSender>(Mail);
             services.AddHttpClient<GentOpenData>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Gent));
             services.AddHttpClient<RoutePlanner>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Ors));
             services.AddHttpClient<EventDescriptions>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Social));
@@ -107,6 +110,17 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         using var scope = Services.CreateScope();
         return await action(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+}
+
+public sealed class FakeMailSender : IMailSender
+{
+    public System.Collections.Concurrent.ConcurrentQueue<(string To, string Subject, string Text)> Sent { get; } = new();
+
+    public Task SendAsync(string to, string subject, string htmlBody, string textBody, CancellationToken ct)
+    {
+        Sent.Enqueue((to, subject, textBody));
+        return Task.CompletedTask;
     }
 }
 
