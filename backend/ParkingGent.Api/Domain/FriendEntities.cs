@@ -45,3 +45,12 @@ public class FriendSession
     public Guid UserId { get; set; }
     public DateTime ExpiresAtUtc { get; set; }
 }
+
+/// <summary>Een eenmalige link om een wachtwoord te herstellen. Alleen de hash van het token staat in de databank.</summary>
+public class PasswordResetToken
+{
+    public string TokenHash { get; set; } = string.Empty;
+    public Guid UserId { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public DateTime ExpiresAtUtc { get; set; }
+}

@@ -29,6 +29,12 @@ public sealed record HistoryPoint(DateTime MeasuredAtUtc, int AvailableSpaces, i
 public sealed record BicycleEntry(
     string Key, string Name, int AvailableSpaces, int TotalCapacity, DateTime? MeasuredAtUtc);
 
+public sealed record RoadworkEntry(
+    string? Description, string? Consequences, string? Owner, DateTimeOffset? Start,
+    DateTimeOffset? End, string? Url);
+
+public sealed record NearbyRoadworks(int Total, IReadOnlyList<RoadworkEntry> Works);
+
 /// <summary>
 /// De enige plek die met data.stad.gent praat.
 /// <para>
@@ -53,6 +59,31 @@ public sealed class GentOpenData(HttpClient http, IOptions<GentOptions> options,
 
     /// <summary>De hoogste <c>limit</c> die de Explore-API aanvaardt; daarboven antwoordt ze met 400.</summary>
     private const int PageSize = 100;
+
+    public async Task<NearbyRoadworks> GetNearbyRoadworksAsync(double lat, double lon, CancellationToken ct)
+    {
+        var point = FormattableString.Invariant($"geom'POINT({lon} {lat})'");
+        var where = $"within_distance(geo_point_2d, {point}, 500m) and " +
+            "(hindrancestart is null or hindrancestart <= now()) and (hindranceend is null or hindranceend >= now())";
+        var order = $"distance(geo_point_2d, {point})";
+        var url = "catalog/datasets/inname-openbaar-domein-werken-gent/records?limit=8&where=" +
+            Uri.EscapeDataString(where) + "&order_by=" + Uri.EscapeDataString(order);
+        using var response = await http.GetAsync(url, ct);
+        response.EnsureSuccessStatusCode();
+        using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
+        var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("total_count", out var count) || count.ValueKind != JsonValueKind.Number || !count.TryGetInt32(out var total) || total < 0 ||
+            !root.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
+            throw new JsonException("De gegevens over wegenwerken hebben een ongeldig formaat.");
+        var records = results.Deserialize<List<RoadworkRecord>>(Json)
+            ?? throw new JsonException("De gegevens over wegenwerken ontbreken.");
+        if (total > 0 && records.Count == 0)
+            throw new JsonException("De gegevens over wegenwerken zijn onvolledig.");
+        return new NearbyRoadworks(total, records.Select(r => new RoadworkEntry(
+            r.Description is "HinderZone" or "WerfZone" ? null : r.Description,
+            r.Consequences, r.Owner, r.Start, r.End is { Year: >= 2090 } ? null : r.End, r.Url)).ToArray());
+    }
 
     public async Task<List<CatalogueEntry>> GetCatalogueAsync(CancellationToken ct)
     {
@@ -425,6 +456,16 @@ public sealed class GentOpenData(HttpClient http, IOptions<GentOptions> options,
         {
             public List<double>? Coordinates { get; set; }
         }
+    }
+
+    private sealed class RoadworkRecord
+    {
+        [JsonPropertyName("hindrancedescription")] public string? Description { get; set; }
+        [JsonPropertyName("consequences")] public string? Consequences { get; set; }
+        [JsonPropertyName("hindranceowner")] public string? Owner { get; set; }
+        [JsonPropertyName("hindrancestart")] public DateTimeOffset? Start { get; set; }
+        [JsonPropertyName("hindranceend")] public DateTimeOffset? End { get; set; }
+        [JsonPropertyName("hindranceuri")] public string? Url { get; set; }
     }
 
     private sealed class CatalogueRecord

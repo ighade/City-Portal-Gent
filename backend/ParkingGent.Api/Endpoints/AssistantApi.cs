@@ -3,7 +3,7 @@ using ParkingGent.Api.Services.Chatbot;
 
 namespace ParkingGent.Api.Endpoints;
 
-public sealed record AssistantRequest(List<AssistantMessage>? Messages);
+public sealed record AssistantRequest(List<AssistantMessage>? Messages, string? ParkingSlug = null);
 
 /// <summary>
 /// De chatbot. Openbaar zoals de rest van het lezen: de assistent kan niets wijzigen. Omdat elke vraag
@@ -34,7 +34,10 @@ public static class AssistantApi
 
         try
         {
-            return Results.Ok(await assistant.ReplyAsync(history, ct));
+            var slug = request.ParkingSlug;
+            if (slug is not null && (slug.Length is 0 or > 100 || slug.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
+                return Results.BadRequest(new { error = "Ongeldige parking." });
+            return Results.Ok(await assistant.ReplyAsync(history, slug, ct));
         }
         catch (OllamaUnavailableException)
         {

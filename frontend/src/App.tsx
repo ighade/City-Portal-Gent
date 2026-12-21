@@ -13,6 +13,7 @@ import { Detail } from './pages/Detail'
 import { Over } from './pages/Over'
 import { RoutePlanner } from './pages/RoutePlanner'
 import { Vrienden } from './pages/Vrienden'
+import { ResetPassword } from './pages/ResetPassword'
 import { AdminWorks } from './pages/AdminWorks'
 
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
         <Route index element={<Navigate to="/events" replace />} />
         <Route path="route" element={<RoutePlanner />} />
         <Route path="vrienden" element={<Vrienden />} />
+        <Route path="reset-password" element={<ResetPassword />} />
         <Route path="events" element={<Events />} />
         <Route path="events/:id" element={<EventDetail />} />
         <Route path="parking/:slug" element={<Detail />} />
