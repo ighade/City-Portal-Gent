@@ -44,6 +44,29 @@ internal record Person(HttpClient Client, string Username, Guid Id, string Token
     }
 }
 
+public class FavoriteParkingTests(FriendsFactory factory) : IClassFixture<FriendsFactory>
+{
+    [Fact]
+    public async Task Favorites_require_a_session_and_are_private_and_idempotent()
+    {
+        var anonymous = factory.NewClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/friends/favorite-parkings")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PutAsync("/api/friends/favorite-parkings/t-garage-a", null)).StatusCode);
+        var a = await factory.RegisterAsync();
+        var b = await factory.RegisterAsync();
+        const string url = "/api/friends/favorite-parkings/t-garage-a";
+        Assert.Equal(HttpStatusCode.NoContent, (await a.Client.PutAsync(url, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.Client.PutAsync(url, null)).StatusCode);
+        var list = await (await a.Client.GetAsync("/api/friends/favorite-parkings")).JsonAsync();
+        Assert.Equal("t-garage-a", Assert.Single(list.EnumerateArray()).GetString());
+        Assert.Empty((await (await b.Client.GetAsync("/api/friends/favorite-parkings")).JsonAsync()).EnumerateArray());
+        Assert.Equal(HttpStatusCode.NotFound, (await a.Client.PutAsync("/api/friends/favorite-parkings/t-bike-f", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await a.Client.PutAsync("/api/friends/favorite-parkings/onbekend", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await a.Client.DeleteAsync(url)).StatusCode);
+        Assert.Empty((await (await a.Client.GetAsync("/api/friends/favorite-parkings")).JsonAsync()).EnumerateArray());
+    }
+}
+
 public class FriendsAuthTests(FriendsFactory factory) : IClassFixture<FriendsFactory>
 {
     private Task<HttpResponseMessage> Register(object body) => factory.NewClient().PostAsJsonAsync("/api/friends/register", body);

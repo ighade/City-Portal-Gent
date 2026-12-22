@@ -38,6 +38,14 @@ public class FriendInterest
     public DateTime CreatedAtUtc { get; set; }
 }
 
+public class FavoriteParking
+{
+    public Guid UserId { get; set; }
+    public int ParkingId { get; set; }
+    public FriendUser User { get; set; } = null!;
+    public Parking Parking { get; set; } = null!;
+}
+
 /// <summary>Een aanmeldsessie. Alleen de hash van het token staat in de databank.</summary>
 public class FriendSession
 {

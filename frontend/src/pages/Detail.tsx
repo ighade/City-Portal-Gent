@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api'
 import { LinkupButton } from '../components/Linkups'
+import { FavoriteButton, FavoriteMessage, useFavoriteParkings } from '../components/FavoriteParking'
 import { OccupancyMeter } from '../components/OccupancyMeter'
 import { ManualRateInfo } from '../components/RateInfo'
 import { TimeChart } from '../components/TimeChart'
@@ -23,6 +24,7 @@ export function Detail() {
   const [trend, setTrend] = useState<Trend | null>(null)
   const [hours, setHours] = useState(24)
   const [error, setError] = useState<string | null>(null)
+  const favorites = useFavoriteParkings()
 
   useEffect(() => {
     setError(null)
@@ -86,6 +88,9 @@ export function Detail() {
         </dl>
         <ManualRateInfo rate={parking.manualRate} />
         <div className="row">
+          {parking.kind !== 'bicycle' && parking.isPublic && favorites.signedIn && (
+            <FavoriteButton slug={parking.slug} favorite={favorites.favorites.includes(parking.slug)} busy={favorites.busy} onToggle={(slug) => void favorites.toggle(slug)} />
+          )}
           <a
             className="btn"
             href={`https://www.openstreetmap.org/directions?to=${parking.lat}%2C${parking.lon}`}
@@ -101,6 +106,7 @@ export function Detail() {
             </a>
           )}
         </div>
+        {parking.kind !== 'bicycle' && parking.isPublic && <FavoriteMessage signedIn={favorites.signedIn} error={favorites.error} />}
       </div>
 
       {parking.hasLiveData ? (

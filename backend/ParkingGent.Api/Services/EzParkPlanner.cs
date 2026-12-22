@@ -10,7 +10,8 @@ public sealed record EzParkRequest(
     double EndLat,
     double EndLon,
     int DepartInMinutes = 0,
-    bool AvoidLez = true);
+    bool AvoidLez = true,
+    string[]? FavoriteSlugs = null);
 
 /// <summary>Coordinates are [lat, lon], same as the transit legs.</summary>
 public sealed record EzParkLeg(
@@ -91,8 +92,10 @@ public sealed class EzParkPlanner(
         }
 
         // Cheap straight-line estimate to keep the number of routing calls small.
+        var favorites = (request.FavoriteSlugs ?? []).Take(100).ToHashSet(StringComparer.Ordinal);
         var candidates = open
-            .OrderBy(p =>
+            .OrderByDescending(p => favorites.Contains(p.Slug))
+            .ThenBy(p =>
                 Haversine(request.StartLat, request.StartLon, p.Latitude, p.Longitude) * 1.3 / 8.3
                 + Haversine(p.Latitude, p.Longitude, request.EndLat, request.EndLon) * 1.3 / 2.5)
             .Take(Shortlist)
@@ -114,7 +117,8 @@ public sealed class EzParkPlanner(
             var options = built
                 .Where(o => o.Option is not null)
                 .Select(o => o.Option!)
-                .OrderBy(o => o.Variants.Min(v => v.TotalMinutes))
+                .OrderByDescending(o => favorites.Contains(o.Slug))
+                .ThenBy(o => o.Variants.Min(v => v.TotalMinutes))
                 .Take(Suggestions)
                 .ToArray();
 

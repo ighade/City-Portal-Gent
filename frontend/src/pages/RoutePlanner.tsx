@@ -449,6 +449,14 @@ export function RoutePlanner() {
           </div>
         )}
         <ModePicker value={mode} onChange={changeMode} />
+        {mode === 'car' && (
+          <details style={{ marginTop: 12 }}>
+            <summary>Mag mijn voertuig de LEZ in?</summary>
+            <p className="small">Controleer je nummerplaat of voertuiggegevens bij Stad Gent. Toegang kan afhangen van registratie, een vergunning of een dagpas.</p>
+            <a className="btn" href="https://lez.stad.gent/nl/flows/controleertoegang" target="_blank" rel="noreferrer noopener">Controleer mijn voertuig bij Stad Gent ↗</a>
+            <p className="small muted">De uitslag verschijnt op de website van de stad; deze app ontvangt of bewaart je nummerplaat niet. De LEZ-schakelaar hieronder controleert de route, niet de toelating van je voertuig.</p>
+          </details>
+        )}
         {ezOn ? (
           <EzParkPanel
             avoidLez={showLez}

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { LinkupButton } from '../components/Linkups'
+import { EventParkings } from '../components/EventParkings'
 import type { GentEventDetail } from '../types'
 
 const dateFmt = new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long' })
@@ -179,6 +180,7 @@ export function EventDetail() {
           </aside>
         </div>
       </article>
+      <EventParkings event={event} />
     </>
   )
 }

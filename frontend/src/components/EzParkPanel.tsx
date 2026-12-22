@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../api'
 import { transitFareLabel } from '../fare'
 import { textOn } from './ParkingMap'
 import { GarageRate, ManualRateInfo, EndTimeSelect, endOptions, estimateCost } from './RateInfo'
+import { FavoriteButton, FavoriteMessage, useFavoriteParkings } from './FavoriteParking'
 import type { RoutePoint } from './RouteInputs'
 import type { EzParkLeg, EzParkOption, EzParkResult, EzParkVariant, ParkingRate } from '../types'
 
@@ -44,6 +45,12 @@ export function EzParkPanel({ avoidLez, start, end, canPlan, resolveStart, resol
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<EzParkResult | null>(null)
   const [selected, setSelected] = useState<{ slug: string; type: EzParkVariant['type'] } | null>(null)
+  const favorites = useFavoriteParkings()
+  const planRun = useRef(0)
+  const favoriteKey = favorites.favorites.join('\u0000')
+  const favoritesReady = favorites.signedIn !== null || favorites.error !== null
+  const sortedOptions = useMemo(() => [...(result?.options ?? [])].sort((a, b) =>
+    Number(favorites.favorites.includes(b.slug)) - Number(favorites.favorites.includes(a.slug))), [result, favorites.favorites])
 
   const option = useMemo(() => result?.options.find((o) => o.slug === selected?.slug) ?? null, [result, selected])
   const variant = useMemo(() => option?.variants.find((v) => v.type === selected?.type) ?? null, [option, selected])
@@ -74,6 +81,7 @@ export function EzParkPanel({ avoidLez, start, end, canPlan, resolveStart, resol
       setError('Kies een start en een bestemming.')
       return
     }
+    const run = ++planRun.current
     setLoading(true)
     setError(null)
     setResult(null)
@@ -87,20 +95,21 @@ export function EzParkPanel({ avoidLez, start, end, canPlan, resolveStart, resol
         endLon: to.lon,
         departInMinutes: departInMinutes(),
         avoidLez,
+        favoriteSlugs: favorites.favorites,
       })
-      setResult(res)
+      if (run === planRun.current) setResult(res)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'EZ Park kon niet berekend worden.')
+      if (run === planRun.current) setError(err instanceof Error ? err.message : 'EZ Park kon niet berekend worden.')
     } finally {
-      setLoading(false)
+      if (run === planRun.current) setLoading(false)
     }
   }
 
   // Zodra start en bestemming bekend zijn (of de LEZ-keuze wijzigt) wordt meteen gezocht.
   useEffect(() => {
-    if (start && end) void plan()
+    if (start && end && favoritesReady) void plan()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [start, end, avoidLez])
+  }, [start, end, avoidLez, favoritesReady, favoriteKey])
 
   return (
     <div>
@@ -117,14 +126,18 @@ export function EzParkPanel({ avoidLez, start, end, canPlan, resolveStart, resol
       {hint && <p className="note">{hint}</p>}
       {error && <div className="banner" style={{ marginTop: 12 }}>{error}</div>}
       {result?.warning && <div className="banner" style={{ marginTop: 12 }}>{result.warning}</div>}
+      <FavoriteMessage signedIn={favorites.signedIn} error={favorites.error} />
 
       {overviewEl && createPortal(
         <>
           {result && result.options.length > 0 && !selected && (
             <div style={{ display: 'grid', gap: 12, marginTop: 16 }}>
-              {result.options.map((o) => (
-                <OptionCard key={o.slug} option={o} selected={selected} onSelect={(type) => setSelected({ slug: o.slug, type })} />
+              {sortedOptions.map((o) => (
+                <OptionCard key={o.slug} option={o} selected={selected} onSelect={(type) => setSelected({ slug: o.slug, type })}
+                  favorite={favorites.favorites.includes(o.slug)} signedIn={favorites.signedIn === true}
+                  busy={favorites.busy} onFavorite={() => void favorites.toggle(o.slug)} />
               ))}
+              <p className="small muted">Favorieten krijgen voorrang bij het zoeken. Alleen beschikbare parkings met een berekenbare route worden getoond; er zijn maximaal zes suggesties.</p>
             </div>
           )}
 
@@ -165,10 +178,14 @@ function bestVariant(o: EzParkOption): EzParkVariant {
   return o.variants.reduce((a, b) => (b.totalMinutes < a.totalMinutes ? b : a))
 }
 
-function OptionCard({ option, selected, onSelect }: {
+function OptionCard({ option, selected, onSelect, favorite, signedIn, busy, onFavorite }: {
   option: EzParkOption
   selected: { slug: string; type: EzParkVariant['type'] } | null
   onSelect: (type: EzParkVariant['type']) => void
+  favorite: boolean
+  signedIn: boolean
+  busy: boolean
+  onFavorite: () => void
 }) {
   const best = bestVariant(option)
   return (
@@ -178,6 +195,7 @@ function OptionCard({ option, selected, onSelect }: {
           <strong>{option.name}</strong>
           <OccupancyBar available={option.available} capacity={option.capacity} />
         </div>
+        {signedIn && <FavoriteButton slug={option.slug} favorite={favorite} busy={busy} onToggle={onFavorite} />}
       </div>
       <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
         {option.variants.map((v) => {

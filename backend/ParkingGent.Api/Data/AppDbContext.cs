@@ -21,6 +21,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<FriendUser> FriendUsers => Set<FriendUser>();
     public DbSet<FriendLink> FriendLinks => Set<FriendLink>();
     public DbSet<FriendInterest> FriendInterests => Set<FriendInterest>();
+    public DbSet<FavoriteParking> FavoriteParkings => Set<FavoriteParking>();
     public DbSet<FriendSession> FriendSessions => Set<FriendSession>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<CityParkingRate> CityParkingRates => Set<CityParkingRate>();
@@ -181,6 +182,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.HasKey(x => new { x.UserId, x.EventId });
             e.Property(x => x.EventId).HasMaxLength(60);
             e.HasIndex(x => x.EventId);
+        });
+
+        b.Entity<FavoriteParking>(e =>
+        {
+            e.HasKey(x => new { x.UserId, x.ParkingId });
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Parking).WithMany().HasForeignKey(x => x.ParkingId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<FriendSession>(e =>

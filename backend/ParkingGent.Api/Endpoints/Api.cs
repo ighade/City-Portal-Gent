@@ -32,6 +32,7 @@ public static class Api
         // Openbaar, en met een antwoordcache: de stad vernieuwt om de vijf minuten, dus honderd
         // bezoekers in diezelfde minuut hoeven de databank niet honderd keer te bevragen.
         api.MapGet("/parkings", Parkings).CacheOutput("parkings");
+        api.MapGet("/parking-rates", ParkingRateList);
         api.MapGet("/parkings/{slug}", Detail).CacheOutput("parkings");
         api.MapGet("/parkings/{slug}/history", History).CacheOutput("kort");
         api.MapGet("/parkings/{slug}/trend", Trend).CacheOutput("lang");
@@ -192,6 +193,14 @@ public static class Api
             .OrderBy(p => p.Kind).ThenBy(p => p.Name)
             .ToListAsync(ct);
         return Results.Ok(rows.Select(p => p.ToDto(now)));
+    }
+
+    private static async Task<IResult> ParkingRateList(AppDbContext db, CityRates cityRates, CancellationToken ct)
+    {
+        var slugs = await db.Parkings.AsNoTracking().Where(p => p.Kind != ParkingKind.Bicycle)
+            .Select(p => p.Slug).ToListAsync(ct);
+        var now = StreetParkingZones.LocalTime(DateTime.UtcNow);
+        return Results.Ok(slugs.ToDictionary(slug => slug, slug => cityRates.For(slug, now)));
     }
 
     private static async Task<IResult> Detail(string slug, AppDbContext db, CancellationToken ct)

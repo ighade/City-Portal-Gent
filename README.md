@@ -10,6 +10,11 @@ EZ Park geeft autoroutes voorrang en beperkt de routingevaluatie tot 12 seconden
 selecteren van parkings. Als niet alles lukt, toont het beschikbare opties met een waarschuwing;
 een ontbrekende wandelroute wordt daarbij als rechte-lijnschatting aangeduid.
 
+Wie aangemeld is, kan openbare autoparkings als favoriet bewaren. EZ Park geeft die voorrang
+binnen de shortlist van maximaal zes beschikbare parkings. Bij evenementen toont de app
+parkings binnen 800 meter in vogelvlucht en een prijsindicatie voor een zelfgekozen parkeerduur.
+De routeplanner verwijst voor de voertuigcontrole naar de officiële LEZ-check van Stad Gent.
+
 De backend houdt één regel aan: **lezen mag iedereen, schrijven vraagt een identiteit.**
 
 Omdat de dienst op het open internet staat, is de begrenzing strakker dan elders: 60 verzoeken
@@ -207,6 +212,7 @@ evenementenbron worden vervangen door vaste nepantwoorden, dus er gaat niets het
 | | |
 |---|---|
 | `GET /api/parkings` | alles, met de huidige stand |
+| `GET /api/parking-rates` | stadstarieven per parkingslug; `null` als er geen bekend is |
 | `GET /api/parkings/{slug}` | één parking |
 | `GET /api/parkings/{slug}/history?hours=24` | de reeks, 1 uur tot 14 dagen |
 | `GET /api/parkings/{slug}/trend?days=60` | gemiddelde per weekdag en uur |
@@ -216,6 +222,7 @@ evenementenbron worden vervangen door vaste nepantwoorden, dus er gaat niets het
 | `GET /api/hotspots?date=jjjj-mm-dd` | drukke plekken van een dag (standaard vandaag): evenementen per plek opgeteld (geïnteresseerd + gaan), plekken binnen 250 m samengevoegd. `kind` is `top` (3 populairste) of `drempel` (≥ 100, max 5); `interest` bepaalt de grootte. Coördinaten worden bij de eerste aanvraag opgezocht en bewaard; zolang `complete` false is, ontbreken er nog plekken en wordt het antwoord niet gecachet. Instellingen onder `Hotspots:*` |
 | `GET /api/geojson` | hetzelfde als `application/geo+json` |
 | `GET /api/lez` | de lage-emissiezone als GeoJSON, voor de laag op de kaart |
+| `GET /api/friends/favorite-parkings` · `PUT/DELETE /api/friends/favorite-parkings/{slug}` | favoriete parkings van de aangemelde gebruiker |
 | `POST /api/assistant/chat` | de chatbot: `{ messages: [{ role, content }] }` geeft `{ reply, actions }`; 503 als Ollama niet bereikbaar is |
 | `GET /api/health` | leeft de container (databank) |
 | `GET /api/health/source` | is data.stad.gent bereikbaar |

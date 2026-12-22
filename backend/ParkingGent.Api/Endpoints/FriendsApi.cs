@@ -34,6 +34,15 @@ public static class FriendsApi
             await f.SetLocationAsync(me, body.Lat, body.Lon, ct) ? Results.NoContent() : Results.BadRequest(new { error = "Locatie delen staat uit of de locatie is ongeldig." })));
         g.MapGet("/overview", Authed(async (FriendUser me, Friends f, CancellationToken ct) =>
             Results.Ok(await f.OverviewAsync(me, ct))));
+        g.MapGet("/favorite-parkings", Authed(async (FriendUser me, Friends f, CancellationToken ct) =>
+            Results.Ok(await f.FavoriteParkingsAsync(me, ct))));
+        g.MapPut("/favorite-parkings/{slug}", AuthedRoute("slug", async (me, f, slug, ct) =>
+            await f.AddFavoriteParkingAsync(me, slug, ct) ? Results.NoContent() : Results.NotFound(new { error = "Die openbare autoparking kennen we niet." })));
+        g.MapDelete("/favorite-parkings/{slug}", AuthedRoute("slug", async (me, f, slug, ct) =>
+        {
+            await f.RemoveFavoriteParkingAsync(me, slug, ct);
+            return Results.NoContent();
+        }));
 
         // Chat endpoints (must be before /{id:guid} catch-all to avoid routing conflicts)
         g.MapGet("/chats", AuthedChat(async (FriendUser me, Chat c, CancellationToken ct) =>

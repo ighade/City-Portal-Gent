@@ -4,9 +4,13 @@ import type { ManualParkingRate, ParkingRate, StreetParking, StreetTariff } from
 const euro = (n: number) => `€ ${n.toLocaleString('nl-BE', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
 
 function periodKeyAt(d: Date): ParkingRate['periods'][number]['key'] {
-  if (d.getHours() < 7 || d.getHours() >= 19) return 'night'
-  const day = d.getDay()
-  return day === 0 ? 'sunday' : day === 6 ? 'saturday' : 'weekday'
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Brussels', hour: '2-digit', hourCycle: 'h23', weekday: 'short',
+  }).formatToParts(d)
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value)
+  const day = parts.find((p) => p.type === 'weekday')?.value
+  if (hour < 7 || hour >= 19) return 'night'
+  return day === 'Sun' ? 'sunday' : day === 'Sat' ? 'saturday' : 'weekday'
 }
 
 /** Indicatieve kost: uur per uur het uurtarief, begrensd door het dagmaximum per 24 u en de nachtregel "N uur en langer: € X". */

@@ -251,6 +251,24 @@ public sealed partial class Friends(AppDbContext db, LoginThrottle throttle)
     public async Task<List<string>> MyInterestsAsync(FriendUser me, CancellationToken ct)
         => await db.FriendInterests.Where(i => i.UserId == me.Id).Select(i => i.EventId).ToListAsync(ct);
 
+    public Task<List<string>> FavoriteParkingsAsync(FriendUser me, CancellationToken ct)
+        => db.FavoriteParkings.Where(f => f.UserId == me.Id).Select(f => f.Parking.Slug).ToListAsync(ct);
+
+    public async Task<bool> AddFavoriteParkingAsync(FriendUser me, string slug, CancellationToken ct)
+    {
+        var parking = await db.Parkings.FirstOrDefaultAsync(p => p.Slug == slug && p.Kind != ParkingKind.Bicycle && p.IsPublic, ct);
+        if (parking is null) return false;
+        if (!await db.FavoriteParkings.AnyAsync(f => f.UserId == me.Id && f.ParkingId == parking.Id, ct))
+        {
+            db.FavoriteParkings.Add(new FavoriteParking { UserId = me.Id, ParkingId = parking.Id });
+            await db.SaveChangesAsync(ct);
+        }
+        return true;
+    }
+
+    public Task RemoveFavoriteParkingAsync(FriendUser me, string slug, CancellationToken ct)
+        => db.FavoriteParkings.Where(f => f.UserId == me.Id && f.Parking.Slug == slug).ExecuteDeleteAsync(ct);
+
     public async Task<OverviewDto> OverviewAsync(FriendUser me, CancellationToken ct)
     {
         var links = await db.FriendLinks

@@ -1,4 +1,4 @@
-import type { AdminEvent, AdminParking, AdminUser, AuditEntry, StaleParking, ManualEventInput, EzParkRequest, FriendMe, FriendSessionInfo, FriendsOverview, GentEvent, GentEventDetail, HotspotsResponse, EzParkResult, GeoJsonCollection, ManualParkingRate, Meta, Parking, Point, RoutePlanRequest, RoutePlanResult, Stats, StreetTariffAdmin, SyncRun, TransitRouteRequest, TransitRouteResult, TransitDeparturesResult, TransitStop, Trend, ChatConversation, Linkup, LinkupTravelBody, AssistantMessage, AssistantReply } from './types'
+import type { AdminEvent, AdminParking, AdminUser, AuditEntry, StaleParking, ManualEventInput, EzParkRequest, FriendMe, FriendSessionInfo, FriendsOverview, GentEvent, GentEventDetail, HotspotsResponse, EzParkResult, GeoJsonCollection, ManualParkingRate, Meta, Parking, ParkingRate, Point, RoutePlanRequest, RoutePlanResult, Stats, StreetTariffAdmin, SyncRun, TransitRouteRequest, TransitRouteResult, TransitDeparturesResult, TransitStop, Trend, ChatConversation, Linkup, LinkupTravelBody, AssistantMessage, AssistantReply } from './types'
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -109,6 +109,7 @@ export const api = {
   },
   parkings: () => call<Parking[]>('GET', '/api/parkings'),
   parking: (slug: string) => call<Parking>('GET', `/api/parkings/${slug}`),
+  parkingRates: () => call<Record<string, ParkingRate | null>>('GET', '/api/parking-rates'),
   history: (slug: string, hours = 24) => call<Point[]>('GET', `/api/parkings/${slug}/history?hours=${hours}`),
   trend: (slug: string, days = 60) => call<Trend>('GET', `/api/parkings/${slug}/trend?days=${days}`),
   stats: () => call<Stats>('GET', '/api/stats'),
@@ -132,6 +133,9 @@ export const api = {
   /** De vriendenservice: alles hier vraagt een aanmelding (cookie), behalve register en login. */
   friends: {
     me: () => call<FriendSessionInfo>('GET', '/api/friends/me'),
+    favoriteParkings: () => call<string[]>('GET', '/api/friends/favorite-parkings'),
+    favoriteParking: (slug: string, on: boolean) =>
+      call<void>(on ? 'PUT' : 'DELETE', `/api/friends/favorite-parkings/${encodeURIComponent(slug)}`),
     register: (b: { username: string; email: string; password: string; avatar?: string }) =>
       call<FriendSessionInfo>('POST', '/api/friends/register', b),
     login: (identifier: string, password: string) =>

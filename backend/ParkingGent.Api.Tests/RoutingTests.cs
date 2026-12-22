@@ -306,6 +306,20 @@ public class EzParkTests : IClassFixture<RoutingFactory>
     }
 
     [Fact]
+    public async Task Favorites_are_first_but_do_not_override_availability_or_lez()
+    {
+        var response = await EzPark(new
+        {
+            startLat = NextStartLat(), startLon = 3.9, endLat = 51.05, endLon = 3.73,
+            favoriteSlugs = new[] { "ez-no-status", "ez-closed", "ez-inside-lez" },
+        });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var options = (await response.JsonAsync()).GetProperty("options").EnumerateArray().ToArray();
+        Assert.Equal("ez-no-status", options[0].GetProperty("slug").GetString());
+        Assert.Equal(["ez-no-status", "ez-outside-open"], options.Select(o => o.GetProperty("slug").GetString()).Order().ToArray());
+    }
+
+    [Fact]
     public async Task Reports_when_routes_cannot_be_computed()
     {
         factory.Ors.Responder = _ => StubHandler.Respond(HttpStatusCode.Forbidden);

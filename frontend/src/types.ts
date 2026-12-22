@@ -218,6 +218,7 @@ export interface EzParkRequest {
   endLon: number
   departInMinutes: number
   avoidLez: boolean
+  favoriteSlugs?: string[]
 }
 
 export interface EzParkLeg {
