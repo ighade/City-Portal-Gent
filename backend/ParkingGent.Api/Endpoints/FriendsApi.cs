@@ -5,6 +5,8 @@ namespace ParkingGent.Api.Endpoints;
 
 public sealed record RegisterRequest(string? Username, string? Email, string? Password, string? Avatar);
 public sealed record LoginRequest(string? Identifier, string? Password);
+public sealed record ForgotPasswordRequest(string? Email);
+public sealed record ResetPasswordRequest(string? Token, string? Password);
 public sealed record SettingsRequest(bool? ShareLocation, bool? ShowFriendsOnMap, string? Avatar, bool? ClearAvatar);
 public sealed record LocationRequest(double Lat, double Lon);
 public sealed record FriendRequestBody(string? Username);
@@ -19,6 +21,8 @@ public sealed record EventShareRequest(string? EventId);
 /// </summary>
 public static class FriendsApi
 {
+    public const string PasswordRateLimitPolicy = "wachtwoord";
+
     public static void MapFriendsApi(this WebApplication app)
     {
         var g = app.MapGroup("/api/friends");
@@ -26,6 +30,16 @@ public static class FriendsApi
         g.MapPost("/register", Register);
         g.MapPost("/login", Login);
         g.MapPost("/logout", Logout);
+        g.MapPost("/forgot-password", async (HttpContext ctx, Friends f, ForgotPasswordRequest body, CancellationToken ct) =>
+        {
+            await f.RequestPasswordResetAsync(body.Email, ctx.Request.Headers.Origin.FirstOrDefault(), ct);
+            return Results.NoContent();
+        }).RequireRateLimiting(PasswordRateLimitPolicy);
+        g.MapPost("/reset-password", async (Friends f, ResetPasswordRequest body, CancellationToken ct) =>
+        {
+            var error = await f.ResetPasswordAsync(body.Token, body.Password, ct);
+            return error is null ? Results.NoContent() : Results.BadRequest(new { error });
+        }).RequireRateLimiting(PasswordRateLimitPolicy);
 
         g.MapGet("/me", Authed(async (FriendUser me, Friends f, CancellationToken ct) =>
             Results.Ok(new { user = Friends.ToMe(me), interests = await f.MyInterestsAsync(me, ct) })));

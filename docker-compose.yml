@@ -52,6 +52,13 @@ services:
       Auth__ProxyKey: ${PARKINGGENT_PROXY_KEY:-}
       Auth__AdminEmails: ${PARKINGGENT_ADMIN_EMAILS:-}
       Auth__AdminPassword: ${PARKINGGENT_ADMIN_PASSWORD:-}
+      Mail__Host: ${PARKINGGENT_MAIL_HOST:-}
+      Mail__Port: ${PARKINGGENT_MAIL_PORT:-587}
+      Mail__EnableSsl: ${PARKINGGENT_MAIL_SSL:-true}
+      Mail__User: ${PARKINGGENT_MAIL_USER:-}
+      Mail__Password: ${PARKINGGENT_MAIL_PASSWORD:-}
+      Mail__From: ${PARKINGGENT_MAIL_FROM:-no-reply@parking.gent}
+      Mail__ResetUrl: ${PARKINGGENT_RESET_URL:-https://parking.gent/reset-password} # alleen terugval; normaal volgt de link de site waar het verzoek vandaan kwam
       Ollama__BaseUrl: http://ollama:11434  
       Ollama__Model: ${OLLAMA_MODEL:-qwen3.5:4b} #pas hier aan voor andere modellen ook in ollamaOptions
       TransitImport__WorkDirectory: /app/transit-data
@@ -62,6 +69,16 @@ services:
     ports:
       - "${PARKINGGENT_BIND_ADDRESS:-127.0.0.1}:5187:5000"
     restart: unless-stopped
+
+  # Alleen om lokaal te testen: vangt alle mail op en toont ze op http://localhost:8025.
+  # Start niet mee met docker compose up; start met: docker compose --profile dev up -d mailpit
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: parkinggent-mailpit
+    profiles: ["dev"]
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   frontend:
     build:

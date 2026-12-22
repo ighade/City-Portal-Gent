@@ -32,6 +32,11 @@ builder.Services.PostConfigure<TransitOptions>(o =>
 builder.Services.Configure<SocialfetchOptions>(builder.Configuration.GetSection(SocialfetchOptions.SectionName));
 builder.Services.Configure<HotspotOptions>(builder.Configuration.GetSection(HotspotOptions.SectionName));
 builder.Services.Configure<OllamaOptions>(builder.Configuration.GetSection(OllamaOptions.SectionName));
+builder.Services.Configure<MailOptions>(builder.Configuration.GetSection(MailOptions.SectionName));
+builder.Services.PostConfigure<MailOptions>(o =>
+    o.AllowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "")
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+builder.Services.AddSingleton<IMailSender, SmtpMailSender>();
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -172,6 +177,16 @@ builder.Services.AddRateLimiter(o =>
             {
                 Window = TimeSpan.FromSeconds(10),
                 PermitLimit = 60,
+                QueueLimit = 0,
+            }));
+    // Wachtwoord vergeten: elke aanvraag kan een mail naar een vreemde sturen.
+    o.AddPolicy(FriendsApi.PasswordRateLimitPolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "onbekend",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                Window = TimeSpan.FromMinutes(1),
+                PermitLimit = 5,
                 QueueLimit = 0,
             }));
     // Elke vraag aan de assistent laat een model rekenen; dat is duurder dan een kaartverzoek.
@@ -343,6 +358,13 @@ using (var scope = app.Services.CreateScope())
             "ExpiresAtUtc" timestamp with time zone NOT NULL
         );
         CREATE INDEX IF NOT EXISTS "IX_FriendSessions_UserId" ON "FriendSessions" ("UserId");
+        CREATE TABLE IF NOT EXISTS "PasswordResetTokens" (
+            "TokenHash" character varying(64) NOT NULL PRIMARY KEY,
+            "UserId" uuid NOT NULL,
+            "CreatedAtUtc" timestamp with time zone NOT NULL,
+            "ExpiresAtUtc" timestamp with time zone NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS "IX_PasswordResetTokens_UserId" ON "PasswordResetTokens" ("UserId");
         DROP TABLE IF EXISTS "PushTokens";
         ALTER TABLE "FriendUsers" ADD COLUMN IF NOT EXISTS "IsSuspended" boolean NOT NULL DEFAULT FALSE;
         CREATE TABLE IF NOT EXISTS "AuditLogs" (

@@ -36,19 +36,25 @@ export function Vrienden() {
 }
 
 function AuthCard({ onDone }: { onDone: (me: FriendMe) => void }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login')
   const [username, setUsername] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [avatar, setAvatar] = useState<string | undefined>()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
     setError(null)
     try {
+      if (mode === 'forgot') {
+        await api.friends.forgotPassword(email)
+        setSent(true)
+        return
+      }
       const s = mode === 'login'
         ? await api.friends.login(username, password)
         : await api.friends.register({ username, email, password, avatar })
@@ -77,6 +83,24 @@ function AuthCard({ onDone }: { onDone: (me: FriendMe) => void }) {
         <button type="button" className={`btn btn-sm${mode === 'login' ? ' btn-primary' : ''}`} onClick={() => setMode('login')}>Aanmelden</button>
         <button type="button" className={`btn btn-sm${mode === 'register' ? ' btn-primary' : ''}`} onClick={() => setMode('register')}>Account maken</button>
       </div>
+      {mode === 'forgot' ? (
+        <form onSubmit={submit} className="auth-form">
+          <h2>Wachtwoord vergeten</h2>
+          {sent ? (
+            <div className="banner banner-ok" role="status">Bestaat dit e-mailadres? Dan staat er binnen enkele minuten een mail met een link klaar. De link is 1 uur geldig.</div>
+          ) : (
+            <>
+              <label>
+                E-mail
+                <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required maxLength={200} />
+              </label>
+              {error && <div className="banner" role="alert">{error}</div>}
+              <button className="btn btn-primary" disabled={busy}>Stuur herstellink</button>
+            </>
+          )}
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setMode('login'); setSent(false); setError(null) }}>Terug naar aanmelden</button>
+        </form>
+      ) : (
       <form onSubmit={submit} className="auth-form">
         <label>
           {mode === 'login' ? 'Gebruikersnaam of e-mail' : 'Gebruikersnaam'}
@@ -103,7 +127,11 @@ function AuthCard({ onDone }: { onDone: (me: FriendMe) => void }) {
         )}
         {error && <div className="banner" role="alert">{error}</div>}
         <button className="btn btn-primary" disabled={busy}>{mode === 'login' ? 'Aanmelden' : 'Account maken'}</button>
+        {mode === 'login' && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setMode('forgot'); setError(null) }}>Wachtwoord vergeten?</button>
+        )}
       </form>
+      )}
     </div>
   )
 }

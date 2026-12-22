@@ -18,7 +18,7 @@ public static class MailTemplates
         var body = $"""
             <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#101828;">Nieuw wachtwoord kiezen</h1>
             <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#475467;">Hallo {name},</p>
-            <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#475467;">Je vroeg een nieuw wachtwoord aan voor je ParkingGent-account. Klik op de knop om er een te kiezen. De link is {validity} geldig en werkt maar één keer.</p>
+            <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#475467;">Je vroeg een nieuw wachtwoord aan voor je City Portal Gent-account. Klik op de knop om er een te kiezen. De link is {validity} geldig en werkt maar één keer.</p>
             <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px;"><tr><td style="border-radius:8px;background:#4f46e5;">
               <a href="{href}" style="display:inline-block;padding:12px 24px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">Wachtwoord kiezen</a>
             </td></tr></table>
@@ -38,13 +38,13 @@ public static class MailTemplates
                 <tr><td style="padding:32px;background:#ffffff;border:1px solid #e4e7ec;border-top:0;border-radius:0 0 12px 12px;">
                   {body}
                 </td></tr>
-                <tr><td style="padding:16px 4px;font-size:12px;line-height:1.5;color:#667085;text-align:center;">Je krijgt deze mail omdat dit adres bij een ParkingGent-account hoort.</td></tr>
+                <tr><td style="padding:16px 4px;font-size:12px;line-height:1.5;color:#667085;text-align:center;">Je krijgt deze mail omdat dit adres bij een City Portal Gent-account hoort.</td></tr>
               </table>
             </td></tr></table>
             </body></html>
             """;
 
-        var text = $"Hallo {username},\n\nJe vroeg een nieuw wachtwoord aan voor je ParkingGent-account. Kies het via deze link ({validity} geldig, één keer te gebruiken):\n{link}\n\nHeb je dit niet aangevraagd? Dan hoef je niets te doen.";
+        var text = $"Hallo {username},\n\nJe vroeg een nieuw wachtwoord aan voor je City Portal Gent-account. Kies het via deze link ({validity} geldig, één keer te gebruiken):\n{link}\n\nHeb je dit niet aangevraagd? Dan hoef je niets te doen.";
         return ("Wachtwoord herstellen", html, text);
     }
 }

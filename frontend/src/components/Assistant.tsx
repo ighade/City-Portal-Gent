@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import type { AssistantAction, AssistantMessage } from '../types'
 import './Assistant.css'
@@ -38,6 +38,7 @@ function load(): Line[] {
 
 export function Assistant() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [open, setOpen] = useState(false)
   const [lines, setLines] = useState<Line[]>(load)
   const [text, setText] = useState('')
@@ -82,7 +83,8 @@ export function Assistant() {
     setBusy(true)
     try {
       const history = next.filter((l) => !l.error).map(({ role, content }) => ({ role, content }))
-      const result = await api.assistant.chat(history)
+      const parkingSlug = /^\/parking\/([a-z0-9-]+)\/?$/i.exec(location.pathname)?.[1]
+      const result = await api.assistant.chat(history, parkingSlug)
       if (generation !== requestGeneration.current) return
       setLines((l) => [...l, { role: 'assistant', content: result.reply }])
       run(result.actions)

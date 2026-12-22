@@ -170,6 +170,12 @@ dezelfde gegevens als de rest van de API. Wat het scherm moet doen (een pagina o
 met start, bestemming en vervoermiddel tonen, de lage-emissiezone, laadpalen, deelfietsen, wegenwerken of
 EZ Park aan- of uitzetten) komt als *actie* terug in het antwoord; de frontend voert die uit.
 
+Voor parkeerinformatie kan de assistent ook historische bezetting per weekdag en uur en indicatieve
+straatparkeerzones bij een adres opvragen. Historische gemiddelden zijn geen voorspelling; voor
+straatparkeren hebben verkeersborden altijd voorrang.
+Op een parkeerpagina kan de assistent vragen over die parking beantwoorden. Hij kan ook lopende
+hinderzones binnen 500 meter opzoeken; die bewijzen niet of een parking bereikbaar is.
+
 Er is bewust **geen functie die iets wijzigt**: evenementbeschrijvingen komen van derden en belanden in het
 model, dus een misleid model mag hooguit een pagina openen. Het eindpunt is openbaar, met een eigen
 begrenzing van 12 vragen per minuut per IP-adres.

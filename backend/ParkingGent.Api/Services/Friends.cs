@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 
@@ -45,7 +46,7 @@ public sealed class LoginThrottle
 /// De vriendenservice: accounts, aanmeldsessies, vriendschappen, locaties en interesses.
 /// Alles hier draait op de eigen tabellen (Friend*) en raakt de parkeerdata niet.
 /// </summary>
-public sealed partial class Friends(AppDbContext db, LoginThrottle throttle)
+public sealed partial class Friends(AppDbContext db, LoginThrottle throttle, IMailSender mail, IOptions<MailOptions> mailOptions)
 {
     public const string CookieName = "pg_friends";
     public static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(30);
@@ -118,6 +119,72 @@ public sealed partial class Friends(AppDbContext db, LoginThrottle throttle)
         throttle.Reset(key);
         if (user.IsSuspended) return (null, "Dit account is geschorst.");
         return (user, null);
+    }
+
+    // ---------- wachtwoord vergeten ----------
+
+    public static readonly TimeSpan ResetLifetime = TimeSpan.FromHours(1);
+    private static readonly TimeSpan ResetCooldown = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// Mailt een herstellink naar het adres, als er een actief account bij hoort. De aanroeper
+    /// krijgt nooit te weten of het adres bestaat.
+    /// </summary>
+    public async Task RequestPasswordResetAsync(string? email, string? origin, CancellationToken ct)
+    {
+        email = email?.Trim().ToLowerInvariant() ?? "";
+        if (email.Length > 200 || !EmailRx().IsMatch(email)) return;
+
+        var user = await db.FriendUsers.FirstOrDefaultAsync(u => u.Email == email && !u.IsSuspended, ct);
+        if (user is null) return;
+
+        var now = DateTime.UtcNow;
+        // Eén mail per minuut per account, zodat dit eindpunt geen mailbom wordt.
+        if (await db.PasswordResetTokens.AnyAsync(t => t.UserId == user.Id && t.CreatedAtUtc > now - ResetCooldown, ct)) return;
+
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        await db.PasswordResetTokens.Where(t => t.UserId == user.Id || t.ExpiresAtUtc < now).ExecuteDeleteAsync(ct);
+        db.PasswordResetTokens.Add(new PasswordResetToken
+        {
+            TokenHash = Sha256(token),
+            UserId = user.Id,
+            CreatedAtUtc = now,
+            ExpiresAtUtc = now + ResetLifetime,
+        });
+        await db.SaveChangesAsync(ct);
+
+        var link = mailOptions.Value.BuildResetLink(origin, token);
+        var (subject, html, text) = MailTemplates.PasswordReset(user.Username, link, ResetLifetime);
+        // Niet afwachten: anders verraadt de responstijd of het adres bestaat. De afzender vangt zijn eigen fouten op.
+        var to = user.Email;
+        _ = Task.Run(() => mail.SendAsync(to, subject, html, text, CancellationToken.None));
+    }
+
+    /// <summary>Zet met een geldig token een nieuw wachtwoord en sluit alle bestaande sessies.</summary>
+    public async Task<string?> ResetPasswordAsync(string? token, string? newPassword, CancellationToken ct)
+    {
+        const string invalid = "Deze link is ongeldig of verlopen.";
+        if (newPassword is null || newPassword.Length < 8 || newPassword.Length > 200) return "Een wachtwoord heeft minstens 8 tekens nodig.";
+        if (string.IsNullOrEmpty(token) || token.Length != 64) return invalid;
+
+        var hash = Sha256(token);
+        var now = DateTime.UtcNow;
+        // Verwijderen is de claim: wie het token als eerste wegneemt, mag het gebruiken.
+        var claimed = await db.PasswordResetTokens
+            .Where(t => t.TokenHash == hash && t.ExpiresAtUtc > now)
+            .Select(t => t.UserId)
+            .FirstOrDefaultAsync(ct);
+        if (claimed == Guid.Empty) return invalid;
+        if (await db.PasswordResetTokens.Where(t => t.TokenHash == hash).ExecuteDeleteAsync(ct) == 0) return invalid;
+
+        var user = await db.FriendUsers.FirstOrDefaultAsync(u => u.Id == claimed, ct);
+        if (user is null) return invalid;
+
+        user.PasswordHash = HashPassword(newPassword);
+        await db.SaveChangesAsync(ct);
+        await db.FriendSessions.Where(s => s.UserId == user.Id).ExecuteDeleteAsync(ct);
+        await db.PasswordResetTokens.Where(t => t.UserId == user.Id).ExecuteDeleteAsync(ct);
+        return null;
     }
 
     public async Task<string> CreateSessionAsync(Guid userId, CancellationToken ct)
