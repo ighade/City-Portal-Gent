@@ -39,7 +39,7 @@ public static class AssistantApi
                 return Results.BadRequest(new { error = "Ongeldige parking." });
             return Results.Ok(await assistant.ReplyAsync(history, slug, ct));
         }
-        catch (OllamaUnavailableException)
+        catch (LlmUnavailableException)
         {
             return Results.Json(
                 new { error = "De assistent is nu niet beschikbaar. Probeer het later opnieuw." },

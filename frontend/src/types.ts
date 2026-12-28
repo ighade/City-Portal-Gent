@@ -363,6 +363,7 @@ export interface GentEvent {
   id: string
   url: string
   name: string
+  tags?: string[]
   coverImageUrl?: string | null
   coverCaption?: string | null
   isOnline: boolean
@@ -599,7 +600,39 @@ export interface AssistantAction {
   departInMinutes?: number
 }
 
+export interface AssistantEventItem {
+  id: string
+  name: string
+  startsAtUtc?: string | null
+  when?: string | null
+  place?: string | null
+  price?: string | null
+  happeningNow: boolean
+  tags: string[]
+}
+
+export interface AssistantParkingItem {
+  slug: string
+  name: string
+  address?: string | null
+  capacity: number
+  /** Ontbreekt zonder verse live meting. */
+  freeSpaces?: number | null
+  occupancyPercent?: number | null
+  open?: boolean | null
+  stale: boolean
+}
+
+/** Een kaartje onder het antwoord, rechtstreeks uit de gegevens van de server. */
+export interface AssistantCard {
+  type: 'events' | 'parkings'
+  title: string
+  events?: AssistantEventItem[]
+  parkings?: AssistantParkingItem[]
+}
+
 export interface AssistantReply {
   reply: string
   actions: AssistantAction[]
+  cards?: AssistantCard[]
 }

@@ -14,7 +14,8 @@ services:
     volumes:
       - parkinggent-postgres:/var/lib/postgresql/data
 
-  # Het taalmodel achter de chatbot. Niet naar buiten gepubliceerd: alleen de backend praat ermee.
+  # Het lokale taalmodel dat evenementen van tags voorziet (de chatbot zelf draait op Groq, zie Llm__* hieronder).
+  # Niet naar buiten gepubliceerd: alleen de backend praat ermee.
   # Het model wordt bij de eerste start gedownload (ongeveer 3,3 GB) en blijft daarna in het volume staan.
   ollama:
     image: ollama/ollama:latest
@@ -42,7 +43,6 @@ services:
     container_name: parkinggent-backend
     depends_on:
       - postgres
-      - ollama
     env_file:
       - .env
     environment:
@@ -59,8 +59,13 @@ services:
       Mail__Password: ${PARKINGGENT_MAIL_PASSWORD:-}
       Mail__From: ${PARKINGGENT_MAIL_FROM:-no-reply@parking.gent}
       Mail__ResetUrl: ${PARKINGGENT_RESET_URL:-https://parking.gent/reset-password} # alleen terugval; normaal volgt de link de site waar het verzoek vandaan kwam
-      Ollama__BaseUrl: http://ollama:11434  
-      Ollama__Model: ${OLLAMA_MODEL:-qwen3.5:4b} #pas hier aan voor andere modellen ook in ollamaOptions
+      # De chatbot: elke aanbieder met een OpenAI-compatibele API. GROQ_API_KEY komt uit .env (env_file).
+      Llm__BaseUrl: ${LLM_BASE_URL:-https://api.groq.com/openai/v1}
+      Llm__Model: ${LLM_MODEL:-openai/gpt-oss-120b}
+      Llm__ReasoningEffort: ${LLM_REASONING_EFFORT-low} # leeg laten bij een model dat geen redeneerniveau kent
+      # Het lokale model voor de tags van evenementen.
+      Ollama__BaseUrl: http://ollama:11434
+      Ollama__Model: ${OLLAMA_MODEL:-qwen3.5:4b} #pas hier aan voor andere modellen ook in OllamaOptions
       TransitImport__WorkDirectory: /app/transit-data
       TZ: Europe/Brussels
     volumes:

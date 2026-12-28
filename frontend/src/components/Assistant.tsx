@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, ApiError } from '../api'
-import type { AssistantAction, AssistantMessage } from '../types'
+import type { AssistantAction, AssistantCard, AssistantMessage } from '../types'
+import { AssistantCards } from './AssistantCards'
+import { AssistantRichText } from './AssistantRichText'
 import './Assistant.css'
 
 interface Line extends AssistantMessage {
   /** Foutmeldingen staan in het gesprek maar gaan niet mee naar het model. */
   error?: boolean
+  cards?: AssistantCard[]
 }
 
 const STORAGE_KEY = 'parkinggent-assistant'
@@ -45,7 +48,8 @@ export function Assistant() {
   const [busy, setBusy] = useState(false)
   const bottom = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
-  const requestGeneration = useRef(0)
+  const openRef = useRef(false)
+  openRef.current = open
 
   useEffect(() => {
     try {
@@ -77,7 +81,6 @@ export function Assistant() {
     const content = raw.trim()
     if (!content || busy) return
     const next: Line[] = [...lines, { role: 'user', content }]
-    const generation = requestGeneration.current
     setLines(next)
     setText('')
     setBusy(true)
@@ -85,11 +88,10 @@ export function Assistant() {
       const history = next.filter((l) => !l.error).map(({ role, content }) => ({ role, content }))
       const parkingSlug = /^\/parking\/([a-z0-9-]+)\/?$/i.exec(location.pathname)?.[1]
       const result = await api.assistant.chat(history, parkingSlug)
-      if (generation !== requestGeneration.current) return
-      setLines((l) => [...l, { role: 'assistant', content: result.reply }])
-      run(result.actions)
+      setLines((l) => [...l, { role: 'assistant', content: result.reply, cards: result.cards }])
+      // Is het paneel intussen gesloten, dan blijft het antwoord bewaard maar springt het scherm niet mee.
+      if (openRef.current) run(result.actions)
     } catch (e) {
-      if (generation !== requestGeneration.current) return
       const message =
         e instanceof ApiError && e.status === 429
           ? 'Je stelt vragen sneller dan ik kan volgen. Wacht even en probeer het opnieuw.'
@@ -98,7 +100,7 @@ export function Assistant() {
             : 'Er ging iets mis. Probeer het opnieuw.'
       setLines((l) => [...l, { role: 'assistant', content: message, error: true }])
     } finally {
-      if (generation === requestGeneration.current) setBusy(false)
+      setBusy(false)
     }
   }
 
@@ -117,19 +119,12 @@ export function Assistant() {
   function reset() {
     if (busy) return
     setLines([GREETING])
+    setText('')
   }
 
+  // Sluiten verbergt alleen het paneel: het gesprek blijft bewaard tot "Nieuw gesprek".
   function closeChat() {
-    requestGeneration.current += 1
     setOpen(false)
-    setLines([GREETING])
-    setText('')
-    setBusy(false)
-    try {
-      sessionStorage.removeItem(STORAGE_KEY)
-    } catch {
-      // Storage may be unavailable in a private window.
-    }
   }
 
   const fresh = lines.length === 1
@@ -153,7 +148,8 @@ export function Assistant() {
           <div className="assistant-log" aria-live="polite">
             {lines.map((l, i) => (
               <div key={i} className={`assistant-msg assistant-${l.role}${l.error ? ' assistant-error' : ''}`}>
-                {l.content}
+                {l.role === 'assistant' && !l.error ? <AssistantRichText content={l.content} /> : l.content}
+                {!!l.cards?.length && <AssistantCards cards={l.cards} />}
               </div>
             ))}
             {busy && <div className="assistant-msg assistant-assistant assistant-typing">De assistent denkt na…</div>}

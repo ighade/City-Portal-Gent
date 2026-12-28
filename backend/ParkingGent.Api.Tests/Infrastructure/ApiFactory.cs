@@ -30,6 +30,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public StubHandler Geo { get; } = new();
     public StubHandler Transit { get; } = new();
     public StubHandler CityPage { get; } = new();
+    public StubHandler Llm { get; } = new();
     public StubHandler Ollama { get; } = new();
     public FakeMailSender Mail { get; } = new();
 
@@ -72,6 +73,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Transit:TripUpdatesUrl"] = "http://transit.test/trip-update",
             ["Transit:AlertsUrl"] = "http://transit.test/alert",
             ["TransitImport:Enabled"] = "false",
+            ["Llm:ApiKey"] = "test-key",
         };
         Configure(settings);
         foreach (var (key, value) in settings) builder.UseSetting(key, value);
@@ -87,6 +89,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddHttpClient<Hotspots>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Geo));
             services.AddHttpClient<CityRateSync>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(CityPage));
             services.AddHttpClient<TransitService>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Transit));
+            services.AddHttpClient<LlmClient>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Llm));
             services.AddHttpClient<OllamaClient>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Ollama));
         });
     }

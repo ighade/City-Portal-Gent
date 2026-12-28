@@ -157,12 +157,14 @@ Voor de evenementenimport is er één extra sleutel nodig:
 ## De assistent
 
 Rechtsonder staat een chatbubbel (`frontend/src/components/Assistant.tsx`). De assistent praat met
-een lokaal taalmodel via [Ollama](https://ollama.com), dat als aparte container (`ollama`) in
-`docker-compose.yml` draait en niet naar buiten gepubliceerd is: alleen de backend praat ermee.
-Bij de eerste start downloadt de container het tool-compatibele model (`qwen3.5:4b`, ongeveer 3,3 GB; kies een ander model met
-`OLLAMA_MODEL` in `.env`) en bewaart het in het volume `parkinggent-ollama`. De assistent antwoordt
-altijd in het Nederlands. Het model moet functie-aanroepen (tool calling) ondersteunen. Zonder GPU is een antwoord traag; de backend geeft na
-`Ollama:TimeoutSeconds` (150) op.
+een taalmodel op [Groq](https://groq.com) (standaard `openai/gpt-oss-120b`, gratis abonnement met
+aanvraaglimiet). Maak een sleutel op console.groq.com en zet die als `GROQ_API_KEY` in `.env`; kies een ander
+model met `LLM_MODEL` (zie `GET https://api.groq.com/openai/v1/models`; zet `LLM_REASONING_EFFORT=` leeg bij een model
+zonder redeneerniveau, zoals `qwen/qwen3.8-27b`). Elke andere aanbieder met een OpenAI-compatibele API werkt ook: zet
+`LLM_BASE_URL`, `LLM_MODEL` en de sleutel (`Llm__ApiKey`). De assistent antwoordt altijd in het Nederlands. Het model moet
+functie-aanroepen (tool calling) ondersteunen. Is de limiet bereikt of de sleutel ongeldig, dan antwoordt de API 503
+en toont de chat dat de assistent niet beschikbaar is. Let op: vragen en functieresultaten (parkings, evenementen)
+gaan naar de aanbieder.
 
 De code staat in `backend/ParkingGent.Api/Services/Chatbot/`. Het model krijgt functies (`AssistantTools`)
 om parkings, tarieven, evenementen, hotspots en de Over-pagina op te vragen, en met één functie (`plan_route`) routes te plannen (te voet, fiets, auto, OV of EZ Park, met vertrektijd en kaartopties); wie naar één evenement vraagt, komt op de pagina van dat evenement; die lopen op de server met
@@ -179,6 +181,23 @@ hinderzones binnen 500 meter opzoeken; die bewijzen niet of een parking bereikba
 Er is bewust **geen functie die iets wijzigt**: evenementbeschrijvingen komen van derden en belanden in het
 model, dus een misleid model mag hooguit een pagina openen. Het eindpunt is openbaar, met een eigen
 begrenzing van 12 vragen per minuut per IP-adres.
+
+### Tags van evenementen
+
+Elk evenement krijgt tags (`free`, `music`, `outdoor`, `transit-friendly`, …; zie `Services/EventTags.cs`). Ze staan in
+`Events.Tags`, komen mee in `GET /api/events` en de evenementdetails, en de assistent kan erop filteren
+(`search_events` met `tags`). Er zijn twee bronnen:
+
+- **Eigen regels** (geen model): `free` en `sold-out` uit het prijslabel, `online`, `recurring` (zelfde naam bij meerdere
+  evenementen), `parking-available` (parking binnen 500 m van de plaats) en `transit-friendly` (halte binnen 250 m).
+- **Lokaal model** (Ollama, `OLLAMA_MODEL`, geen tokens): leest titel, soort, plaats, prijs en beschrijving en kiest
+  hoogstens vijf tags uit een vaste lijst (`EventTags.Ai`). Het JSON-schema laat geen andere tags toe, en wat toch
+  afwijkt, wordt weggegooid.
+
+`EventTaggingService` draait op de achtergrond (eerst na 30 seconden, daarna elke `EventTagging:IntervalMinutes`, 10, of snel
+achter elkaar zolang er werk is) en taggt per ronde `EventTagging:BatchSize` (25) nieuwe evenementen. Een evenement zonder
+beschrijving wordt opnieuw getagd zodra die er is (de beschrijving wordt opgehaald bij het eerste bezoek van de detailpagina).
+Is Ollama niet bereikbaar, dan blijft het evenement ongetagd tot de volgende ronde. Zet `EventTagging__Enabled=false` om het uit te zetten.
 
 ## Ontwikkelen
 
@@ -229,7 +248,7 @@ evenementenbron worden vervangen door vaste nepantwoorden, dus er gaat niets het
 | `GET /api/geojson` | hetzelfde als `application/geo+json` |
 | `GET /api/lez` | de lage-emissiezone als GeoJSON, voor de laag op de kaart |
 | `GET /api/friends/favorite-parkings` · `PUT/DELETE /api/friends/favorite-parkings/{slug}` | favoriete parkings van de aangemelde gebruiker |
-| `POST /api/assistant/chat` | de chatbot: `{ messages: [{ role, content }] }` geeft `{ reply, actions }`; 503 als Ollama niet bereikbaar is |
+| `POST /api/assistant/chat` | de chatbot: `{ messages: [{ role, content }] }` geeft `{ reply, actions }`; 503 als het taalmodel niet bereikbaar is |
 | `GET /api/health` | leeft de container (databank) |
 | `GET /api/health/source` | is data.stad.gent bereikbaar |
 | `POST /api/admin/sync` · `POST /api/admin/backfill` · `GET /api/admin/runs` | alleen voor een beheerder |

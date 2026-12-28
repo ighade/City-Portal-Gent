@@ -31,7 +31,14 @@ builder.Services.PostConfigure<TransitOptions>(o =>
 });
 builder.Services.Configure<SocialfetchOptions>(builder.Configuration.GetSection(SocialfetchOptions.SectionName));
 builder.Services.Configure<HotspotOptions>(builder.Configuration.GetSection(HotspotOptions.SectionName));
+builder.Services.Configure<LlmOptions>(builder.Configuration.GetSection(LlmOptions.SectionName));
+// De sleutel staat in .env onder de naam van de aanbieder.
+builder.Services.PostConfigure<LlmOptions>(o =>
+{
+    if (string.IsNullOrWhiteSpace(o.ApiKey)) o.ApiKey = builder.Configuration["GROQ_API_KEY"];
+});
 builder.Services.Configure<OllamaOptions>(builder.Configuration.GetSection(OllamaOptions.SectionName));
+builder.Services.Configure<EventTaggingOptions>(builder.Configuration.GetSection(EventTaggingOptions.SectionName));
 builder.Services.Configure<MailOptions>(builder.Configuration.GetSection(MailOptions.SectionName));
 builder.Services.PostConfigure<MailOptions>(o =>
     o.AllowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "")
@@ -126,6 +133,15 @@ builder.Services.AddScoped<TransitDepartures>();
 
 // Geen veerkrachtlaag en geen eigen tijdslimiet: een antwoord van een taalmodel duurt lang, en de
 // assistent bewaakt de totale duur zelf. Opnieuw proberen zou het model twee keer laten rekenen.
+builder.Services.AddHttpClient<LlmClient>((sp, c) =>
+{
+    var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<LlmOptions>>().Value;
+    c.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+    if (!string.IsNullOrWhiteSpace(options.ApiKey)) c.DefaultRequestHeaders.Authorization = new("Bearer", options.ApiKey);
+    c.Timeout = Timeout.InfiniteTimeSpan;
+});
+
+// Het lokale model voor de tags van evenementen; de tagger bewaakt de duur zelf.
 builder.Services.AddHttpClient<OllamaClient>((sp, c) =>
 {
     var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OllamaOptions>>().Value;
@@ -156,6 +172,8 @@ builder.Services.AddScoped<Chat>();
 builder.Services.AddScoped<Linkups>();
 builder.Services.AddScoped<AssistantTools>();
 builder.Services.AddScoped<Assistant>();
+builder.Services.AddScoped<EventTagger>();
+builder.Services.AddHostedService<EventTaggingService>();
 builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddHostedService<ParkingSyncService>();
 

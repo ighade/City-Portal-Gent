@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
+import { tagLabel } from '../eventTags'
 import type { GentEvent } from '../types'
 
 const dateFmt = new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', day: 'numeric', month: 'short' })
@@ -8,6 +9,8 @@ const weekdayFmt = new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels
 const timeFmt = new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', hour: '2-digit', minute: '2-digit' })
 
 const PAGE_SIZE = 10
+const CARD_TAGS = 3
+const FILTER_TAGS = 10
 
 type Filter = 'all' | 'week' | 'free'
 
@@ -52,6 +55,11 @@ function EventCard({ event, featured = false }: { event: GentEvent; featured?: b
           {event.socialSummary && <span>{event.socialSummary}</span>}
           {event.isOnline && <span className="event-price">Online</span>}
         </div>
+        {!!event.tags?.length && (
+          <div className="event-tags">
+            {event.tags.filter((t) => t !== 'online').slice(0, CARD_TAGS).map((t) => <span key={t} className="event-tag">{tagLabel(t)}</span>)}
+          </div>
+        )}
       </div>
     </Link>
   )
@@ -63,6 +71,7 @@ export function Events() {
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
+  const [tag, setTag] = useState<string | null>(null)
   const [count, setCount] = useState(PAGE_SIZE)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
@@ -75,11 +84,23 @@ export function Events() {
     return () => { cancelled = true }
   }, [])
 
+  // De meest voorkomende tags onder de komende evenementen, als filter.
+  const popularTags = useMemo(() => {
+    const now = Date.now()
+    const counts = new Map<string, number>()
+    for (const e of events) {
+      if (e.isPast || (!e.isHappeningNow && e.startsAtUtc && new Date(e.startsAtUtc).getTime() < now)) continue
+      for (const t of e.tags ?? []) counts.set(t, (counts.get(t) ?? 0) + 1)
+    }
+    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, FILTER_TAGS)
+  }, [events])
+
   const visible = useMemo(() => {
     const now = Date.now()
     const weekAhead = now + 7 * 24 * 3600 * 1000
     const q = query.trim().toLowerCase()
     return events.filter((e) => {
+      if (tag && !e.tags?.includes(tag)) return false
       const startedAt = e.startsAtUtc ? new Date(e.startsAtUtc).getTime() : null
       if (e.isPast || (!e.isHappeningNow && startedAt !== null && startedAt < now)) return false
       if (q && !`${e.name} ${e.place ?? ''}`.toLowerCase().includes(q)) return false
@@ -87,9 +108,9 @@ export function Events() {
       if (filter === 'free') return !e.ticketPriceLabel
       return true
     })
-  }, [events, query, filter])
+  }, [events, query, filter, tag])
 
-  useEffect(() => { setCount(PAGE_SIZE) }, [query, filter])
+  useEffect(() => { setCount(PAGE_SIZE) }, [query, filter, tag])
 
   const shown = visible.slice(0, count)
   const hasMore = count < visible.length
@@ -118,6 +139,13 @@ export function Events() {
               <button key={key} type="button" className={`chip${filter === key ? ' chip-on' : ''}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>
             ))}
           </div>
+          {popularTags.length > 0 && (
+            <div className="event-filters" role="group" aria-label="Tags">
+              {popularTags.map(([t, n]) => (
+                <button key={t} type="button" className={`chip${tag === t ? ' chip-on' : ''}`} aria-pressed={tag === t} onClick={() => setTag(tag === t ? null : t)}>{tagLabel(t)} ({n})</button>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

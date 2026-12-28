@@ -474,7 +474,7 @@ public static class Api
             .Select(e => new EventDto(
                 e.Id, e.Url, e.Name, e.CoverImageUrl, e.CoverAccessibilityCaption, e.IsOnline, e.IsPast,
                 e.IsHappeningNow, e.StartsAtUtc, e.DayTimeLabel, e.Place == null ? null : e.Place.Name,
-                e.Kind, e.SocialSummary, e.InterestedCount, e.GoingCount, e.WentCount, e.TicketPriceLabel))
+                e.Kind, e.SocialSummary, e.InterestedCount, e.GoingCount, e.WentCount, e.TicketPriceLabel, e.Tags))
             .ToListAsync(ct);
         var now = DateTime.UtcNow;
         return Results.Ok(rows.Select(e => e.Normalize(now)).ToList());
@@ -538,7 +538,7 @@ public static class Api
         var dto = new EventDto(
             e.Id, e.Url, e.Name, e.CoverImageUrl, e.CoverAccessibilityCaption, e.IsOnline, e.IsPast,
             e.IsHappeningNow, e.StartsAtUtc, e.DayTimeLabel, e.Place?.Name,
-            e.Kind, e.SocialSummary, e.InterestedCount, e.GoingCount, e.WentCount, e.TicketPriceLabel);
+            e.Kind, e.SocialSummary, e.InterestedCount, e.GoingCount, e.WentCount, e.TicketPriceLabel, e.Tags);
         return Results.Ok(new EventDetailDto(dto.Normalize(DateTime.UtcNow), e.Description));
     }
 

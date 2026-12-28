@@ -109,7 +109,7 @@ public class EventLiveStateTests
     private static readonly DateTime Now = new(2026, 11, 26, 12, 0, 0, DateTimeKind.Utc);
 
     private static EventDto Event(DateTime? start, bool past = false, bool live = false) => new(
-        "e", "https://example.test", "Feest", null, null, false, past, live, start, null, "Vooruit", null, null, null, null, null, null);
+        "e", "https://example.test", "Feest", null, null, false, past, live, start, null, "Vooruit", null, null, null, null, null, null, []);
 
     [Fact]
     public void A_happening_now_event_from_days_ago_becomes_past()

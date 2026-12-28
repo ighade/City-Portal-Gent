@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { LinkupButton } from '../components/Linkups'
 import { EventParkings } from '../components/EventParkings'
+import { tagLabel } from '../eventTags'
 import type { GentEventDetail } from '../types'
 
 const dateFmt = new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long' })
@@ -147,6 +148,7 @@ export function EventDetail() {
               {event.isOnline && <div><dt>Waar</dt><dd>Online evenement</dd></div>}
               {event.ticketPriceLabel && <div><dt>Prijs</dt><dd><span className="event-price">{event.ticketPriceLabel}</span></dd></div>}
               {event.socialSummary && <div><dt>Interesse</dt><dd>{event.socialSummary}</dd></div>}
+              {!!event.tags?.length && <div><dt>Tags</dt><dd className="event-tags">{event.tags.map((t) => <span key={t} className="event-tag">{tagLabel(t)}</span>)}</dd></div>}
             </dl>
 
             <div className="event-actions">

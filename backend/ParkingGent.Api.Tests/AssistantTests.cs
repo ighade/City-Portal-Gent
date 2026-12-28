@@ -1,30 +1,37 @@
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
 using ParkingGent.Api.Services;
 
 namespace ParkingGent.Api.Tests;
 
-/// <summary>POST /api/assistant/chat met een nep-Ollama: geen model, wel de hele lus van functie-aanroepen.</summary>
+/// <summary>POST /api/assistant/chat met een nep-taalmodel (Groq-formaat): geen model, wel de hele lus van functie-aanroepen.</summary>
 public class AssistantTests(SeededFactory factory) : IClassFixture<SeededFactory>
 {
     private static HttpResponseMessage Message(object message) =>
-        StubHandler.Respond(HttpStatusCode.OK, new { message });
+        StubHandler.Respond(HttpStatusCode.OK, new { choices = new[] { new { message } } });
 
+    // Het formaat van Groq: de argumenten zijn tekst met JSON erin, en de aanroep heeft een id.
     private static object ToolCall(string name, object arguments) =>
-        new { role = "assistant", content = "", tool_calls = new[] { new { function = new { name, arguments } } } };
+        new
+        {
+            role = "assistant",
+            content = (string?)null,
+            tool_calls = new[] { new { id = "call_1", type = "function", function = new { name, arguments = JsonSerializer.Serialize(arguments) } } },
+        };
 
     private Task<HttpResponseMessage> Ask(HttpClient client, params object[] messages) =>
         client.PostAsJsonAsync("/api/assistant/chat", new { messages });
 
     private HttpClient Fresh(Func<int, HttpResponseMessage> respond)
     {
-        factory.Ollama.Requests.Clear();
+        factory.Llm.Requests.Clear();
         var calls = 0;
-        factory.Ollama.Responder = _ => respond(calls++);
+        factory.Llm.Responder = _ => respond(calls++);
         return factory.NewClient();
     }
 
     private JsonNode Sent(int index) =>
-        JsonNode.Parse(factory.Ollama.Requests.ElementAt(index).Content!.ReadAsStringAsync().Result)!;
+        JsonNode.Parse(factory.Llm.Requests.ElementAt(index).Content!.ReadAsStringAsync().Result)!;
 
     [Fact]
     public async Task Plain_answer_is_returned_without_actions()
@@ -54,6 +61,109 @@ public class AssistantTests(SeededFactory factory) : IClassFixture<SeededFactory
         var content = toolMessage["content"]!.GetValue<string>();
         Assert.Contains("Concert", content);
         Assert.DoesNotContain("Oud feest", content);
+    }
+
+    [Fact]
+    public async Task Requests_use_the_groq_format_with_a_key_and_linked_tool_results()
+    {
+        var client = Fresh(n => n == 0
+            ? Message(ToolCall("search_events", new { query = "concert" }))
+            : Message(new { role = "assistant", content = "Er is een concert." }));
+
+        await Ask(client, new { role = "user", content = "Welke concerten zijn er?" });
+
+        var first = factory.Llm.Requests.ElementAt(0);
+        Assert.Equal("Bearer test-key", first.Headers.Authorization!.ToString());
+        Assert.EndsWith("/chat/completions", first.RequestUri!.AbsolutePath);
+        Assert.Equal("low", Sent(0)["reasoning_effort"]!.GetValue<string>());
+        var messages = Sent(1)["messages"]!.AsArray();
+        var call = messages[^2]!["tool_calls"]![0]!;
+        Assert.Equal("call_1", call["id"]!.GetValue<string>());
+        Assert.Equal("function", call["type"]!.GetValue<string>());
+        Assert.Equal("concert", JsonNode.Parse(call["function"]!["arguments"]!.GetValue<string>())!["query"]!.GetValue<string>());
+        Assert.Equal("call_1", messages[^1]!["tool_call_id"]!.GetValue<string>());
+        Assert.Null(messages[^1]!["tool_name"]);
+    }
+
+    [Fact]
+    public async Task Event_search_can_filter_on_tags()
+    {
+        await factory.WithDbAsync(async db =>
+        {
+            var concert = await db.Events.SingleAsync(e => e.Id == SeededFactory.EventUpcoming);
+            concert.Tags = ["music", "outdoor"];
+            await db.SaveChangesAsync();
+        });
+        var client = Fresh(n => n == 0
+            ? Message(ToolCall("search_events", new { tags = "Music, outdoor" }))
+            : Message(new { role = "assistant", content = "Er is een concert." }));
+
+        await Ask(client, new { role = "user", content = "Welke buitenconcerten zijn er?" });
+
+        var result = JsonNode.Parse(Sent(1)["messages"]!.AsArray().Last()!["content"]!.GetValue<string>())!;
+        Assert.Equal(1, result["total_matches"]!.GetValue<int>());
+        Assert.Equal("Concert", result["events"]![0]!["name"]!.GetValue<string>());
+        Assert.Equal("music", result["events"]![0]!["tags"]![0]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_malformed_function_call_rejected_by_the_provider_is_retried()
+    {
+        var client = Fresh(n => n switch
+        {
+            0 => StubHandler.Respond(HttpStatusCode.BadRequest, new { error = new { code = "tool_use_failed", failed_generation = "<function=plan_route>" } }),
+            1 => Message(ToolCall("plan_route", new { to = "Garage B", mode = "foot" })),
+            _ => Message(new { role = "assistant", content = "De routepagina is geopend." }),
+        });
+
+        var body = await (await Ask(client, new { role = "user", content = "Plan een route naar Garage B" })).JsonAsync();
+
+        Assert.Equal("Garage B", body.GetProperty("actions")[0].GetProperty("end").GetProperty("label").GetString());
+    }
+
+    [Fact]
+    public async Task Event_search_returns_an_events_card_built_from_the_data()
+    {
+        var client = Fresh(n => n == 0
+            ? Message(ToolCall("search_events", new { query = "concert" }))
+            : Message(new { role = "assistant", content = "Er is **een** concert." }));
+
+        var body = await (await Ask(client, new { role = "user", content = "Welke concerten zijn er?" })).JsonAsync();
+
+        var card = body.GetProperty("cards").EnumerateArray().Single();
+        Assert.Equal("events", card.GetProperty("type").GetString());
+        var item = card.GetProperty("events").EnumerateArray().Single();
+        Assert.Equal("Concert", item.GetProperty("name").GetString());
+        Assert.Equal("Vooruit", item.GetProperty("place").GetString());
+        Assert.Equal(SeededFactory.EventUpcoming, item.GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task Search_without_results_has_no_card()
+    {
+        var client = Fresh(n => n == 0
+            ? Message(ToolCall("search_events", new { query = "bestaatniet" }))
+            : Message(new { role = "assistant", content = "Niets gevonden." }));
+
+        var body = await (await Ask(client, new { role = "user", content = "Zijn er bestaatniet-evenementen?" })).JsonAsync();
+
+        Assert.Equal(0, body.GetProperty("cards").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Parking_list_returns_a_parkings_card_with_live_numbers()
+    {
+        var client = Fresh(n => n == 0
+            ? Message(ToolCall("list_parkings", new { sort = "least_busy_now" }))
+            : Message(new { role = "assistant", content = "Garage A is het rustigst." }));
+
+        var body = await (await Ask(client, new { role = "user", content = "Welke parking is het rustigst?" })).JsonAsync();
+
+        var card = body.GetProperty("cards").EnumerateArray().Single();
+        Assert.Equal("parkings", card.GetProperty("type").GetString());
+        var first = card.GetProperty("parkings").EnumerateArray().First();
+        Assert.Equal("Garage A", first.GetProperty("name").GetString());
+        Assert.Equal(100, first.GetProperty("freeSpaces").GetInt32());
     }
 
     [Fact]
@@ -369,7 +479,7 @@ public class AssistantTests(SeededFactory factory) : IClassFixture<SeededFactory
     }
 
     [Fact]
-    public async Task Unreachable_ollama_gives_503_with_a_dutch_message()
+    public async Task Failing_model_gives_503_with_a_dutch_message()
     {
         var client = Fresh(_ => StubHandler.Respond(HttpStatusCode.InternalServerError, "kapot"));
 

@@ -142,6 +142,7 @@ public static class Mapping
 public sealed record EventDto(
     string Id, string Url, string Name, string? CoverImageUrl, string? CoverCaption, bool IsOnline, bool IsPast,
     bool IsHappeningNow, DateTime? StartsAtUtc, string? DayTimeLabel, string? Place, string? Kind,
-    string? SocialSummary, int? InterestedCount, int? GoingCount, int? WentCount, string? TicketPriceLabel);
+    string? SocialSummary, int? InterestedCount, int? GoingCount, int? WentCount, string? TicketPriceLabel,
+    string[] Tags);
 
 public sealed record EventDetailDto(EventDto Event, string? Description);

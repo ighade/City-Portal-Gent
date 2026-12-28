@@ -281,7 +281,7 @@ export function ParkingMap({ parkings, basemap, showLez, selected, onSelect, rou
     if (ezpark.end) dot(ezpark.end, '#c2410c', 'Bestemming')
 
     for (const park of ezpark.parks ?? []) {
-      L.marker([park.lat, park.lon], {
+      const pin = L.marker([park.lat, park.lon], {
         title: park.name,
         zIndexOffset: 1000,
         icon: L.divIcon({
@@ -292,16 +292,15 @@ export function ParkingMap({ parkings, basemap, showLez, selected, onSelect, rou
         }),
       })
         .bindPopup(
-          `<div class="pin-popup"><strong>${escape(park.name)}</strong>${park.available != null && park.capacity > 0 ? occupancyBar(park.available, park.capacity) : '<p>Beschikbaarheid onbekend</p>'}${park.details.map((d) => `<p>${escape(d)}</p>`).join('')}</div>`,
+          `<div class="pin-popup"><strong>${escape(park.name)}</strong>${park.available != null && park.capacity > 0 ? occupancyBar(park.available, park.capacity) : '<p>Beschikbaarheid onbekend</p>'}${park.details.map((d) => `<p>${escape(d)}</p>`).join('')}${infoLink(park.slug)}</div>`,
           { closeButton: false, maxWidth: 260, autoPan: false, offset: [0, -8] },
         )
-        .on('mouseover', (e) => e.target.openPopup())
-        .on('mouseout', (e) => e.target.closePopup())
         .on('click', (e) => {
           L.DomEvent.stopPropagation(e)
           ezPick.current?.(park.slug)
         })
         .addTo(group)
+      hoverPopup(pin)
       bounds.push([park.lat, park.lon])
     }
 
@@ -598,8 +597,7 @@ export function ParkingMap({ parkings, basemap, showLez, selected, onSelect, rou
       })
       if (hoverInfo) {
         marker.bindPopup(popup(p, false), { closeButton: false, maxWidth: 260, autoPan: false })
-        marker.on('mouseover', () => marker.openPopup())
-        marker.on('mouseout', () => marker.closePopup())
+        hoverPopup(marker)
       } else {
         marker.bindPopup(popup(p), { closeButton: true, maxWidth: 260 })
       }
@@ -816,8 +814,33 @@ function popup(p: Parking, withLink = true): string {
       <strong>${escape(p.name)}</strong>
       <small>${kind}${p.address ? ` · ${escape(p.address)}` : ''}</small>
       ${bar || `<p>${status}</p>`}
-      ${withLink ? `<a id="popup-link-${escape(p.slug)}" href="/parking/${escape(p.slug)}">Verloop en drukte →</a>` : ''}
+      ${withLink ? `<a id="popup-link-${escape(p.slug)}" href="/parking/${escape(p.slug)}">Verloop en drukte →</a>` : infoLink(p.slug)}
     </div>`
+}
+
+/** Opent in een nieuw tabblad, zodat de route die je aan het plannen bent niet verloren gaat. */
+function infoLink(slug: string): string {
+  return `<a class="pin-popup-link" href="/parking/${encodeURIComponent(slug)}" target="_blank" rel="noopener">Parkinginfo bekijken ↗</a>`
+}
+
+/** Info bij hoveren die open blijft zolang de muis op de speld of op de popup zelf staat, zodat de link aanklikbaar is. */
+function hoverPopup(marker: L.Marker) {
+  let timer: number | undefined
+  const cancel = () => window.clearTimeout(timer)
+  const later = () => {
+    cancel()
+    timer = window.setTimeout(() => marker.closePopup(), 250)
+  }
+  marker.on('mouseover', () => {
+    cancel()
+    marker.openPopup()
+  })
+  marker.on('mouseout', later)
+  marker.on('popupopen', () => {
+    const el = marker.getPopup()?.getElement()
+    el?.addEventListener('mouseenter', cancel)
+    el?.addEventListener('mouseleave', later)
+  })
 }
 
 function occupancyBar(available: number, capacity: number): string {

@@ -292,6 +292,18 @@ namespace ParkingGent.Api.Data.Migrations
                     b.Property<DateTime?>("StartsAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string[]>("Tags")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("'{}'");
+
+                    b.Property<DateTime?>("TagsGeneratedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("TagsUsedDescription")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("TicketPriceLabel")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");

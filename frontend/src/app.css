@@ -359,6 +359,7 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; 
 .pin-popup strong { display: block; font-size: 14px; }
 .pin-popup small { display: block; color: var(--muted); margin-bottom: 6px; }
 .pin-popup p { margin: 0 0 8px; }
+.pin-popup-link { display: inline-block; font-weight: 600; font-size: 13px; }
 
 /* Leaflet zet zijn eigen kleuren; die volgen hier het thema. */
 .leaflet-container { background: var(--surface-3); font: inherit; }
@@ -549,6 +550,8 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; 
 .event-place { color: var(--ink-2); font-size: 12.5px; }
 .event-meta { display: flex; align-items: center; gap: 6px; }
 .event-ico { flex: none; opacity: .8; }
+.event-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.event-tag { background: var(--surface-2, #f2f4f7); color: var(--ink-2); border: 1px solid var(--border-strong); padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
 .event-foot { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .event-price { background: var(--brand-soft); color: var(--brand-strong); padding: 1px 8px; border-radius: 999px; font-weight: 600; }
 

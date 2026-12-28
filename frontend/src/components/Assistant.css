@@ -41,8 +41,47 @@
 }
 .assistant-assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
 .assistant-user { align-self: flex-end; background: var(--brand); color: var(--brand-ink); border-bottom-right-radius: 4px; }
+.assistant-assistant:not(.assistant-typing) { white-space: normal; }
+.assistant-assistant p { margin: 0; }
+.assistant-assistant p + p, .assistant-assistant p + ul, .assistant-assistant p + ol,
+.assistant-assistant ul + p, .assistant-assistant ol + p { margin-top: 6px; }
+.assistant-assistant ul, .assistant-assistant ol { margin: 4px 0 0; padding-left: 20px; }
+.assistant-assistant li + li { margin-top: 2px; }
+.assistant-assistant:has(.acard) { align-self: stretch; max-width: 100%; }
 .assistant-error { border-color: var(--crit); color: var(--crit-ink); }
 .assistant-typing { color: var(--muted); font-style: italic; }
+
+/* Kaartjes met gegevens uit de server onder een antwoord */
+.acard { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.acard h4 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.acard-row {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--border); color: inherit; text-decoration: none;
+  transition: border-color .15s, background .15s;
+}
+.acard-row:hover { border-color: var(--brand); background: var(--brand-soft); }
+.acard-row:focus-visible { outline: 3px solid var(--ring); outline-offset: 1px; }
+.acard-date {
+  flex: none; width: 40px; padding: 4px 0; border-radius: 8px; text-align: center; line-height: 1.1;
+  background: var(--brand-soft); color: var(--brand-strong); display: flex; flex-direction: column;
+}
+.acard-date b { font-size: 16px; }
+.acard-date small { font-size: 10.5px; text-transform: uppercase; font-weight: 600; }
+.acard-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.acard-name { font-weight: 650; font-size: 13.5px; overflow-wrap: anywhere; }
+.acard-sub { font-size: 12px; color: var(--muted); }
+.acard-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.acard-tag { padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--surface); border: 1px solid var(--border-strong); color: var(--ink-2); }
+.acard-tag-price { background: var(--brand-soft); border-color: var(--brand-soft-2); color: var(--brand-strong); }
+.acard-tag-live { background: var(--crit); border-color: var(--crit); color: #fff; }
+.acard-figure { flex: none; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.15; text-align: right; }
+.acard-figure b { font-size: 18px; }
+.acard-figure small { font-size: 11px; color: var(--muted); }
+.acard-meter { display: block; height: 6px; margin-top: 5px; border-radius: 999px; background: var(--surface-3); overflow: hidden; }
+.acard-meter-fill { display: block; height: 100%; border-radius: 999px; }
+.acard-ok { background: var(--ok); }
+.acard-warn { background: var(--warn); }
+.acard-crit { background: var(--crit); }
 
 .assistant-suggestions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 4px; }
 .assistant-chip {

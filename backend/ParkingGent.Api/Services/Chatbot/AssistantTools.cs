@@ -29,6 +29,23 @@ public sealed record AssistantAction(
     int? DepartInMinutes = null);
 
 /// <summary>
+/// Een kaartje onder het antwoord, rechtstreeks uit de functieresultaten van de server en niet uit de tekst van het
+/// model: de gegevens kunnen dus niet verzonnen zijn. <c>Type</c> is <c>events</c> of <c>parkings</c>.
+/// </summary>
+public sealed record AssistantCard(
+    string Type,
+    string Title,
+    IReadOnlyList<AssistantEventItem>? Events = null,
+    IReadOnlyList<AssistantParkingItem>? Parkings = null);
+
+public sealed record AssistantEventItem(
+    string Id, string Name, DateTime? StartsAtUtc, string? When, string? Place, string? Price, bool HappeningNow, string[] Tags);
+
+/// <param name="FreeSpaces">Leeg zonder verse live meting.</param>
+public sealed record AssistantParkingItem(
+    string Slug, string Name, string? Address, int Capacity, int? FreeSpaces, int? OccupancyPercent, bool? Open, bool Stale);
+
+/// <summary>
 /// De functies die het taalmodel mag aanroepen. Alles wat gegevens leest gebeurt hier op de server;
 /// alles wat het scherm moet doen wordt als <see cref="AssistantAction"/> teruggegeven. Er is bewust
 /// geen enkele functie die iets wijzigt: tekst van buiten (evenementbeschrijvingen) komt in het model
@@ -62,20 +79,20 @@ public sealed class AssistantTools(
     public static string DutchDate(DateTime local) =>
         $"{Weekdays[(int)local.DayOfWeek]} {local.Day} {Months[local.Month - 1]} {local.Year}";
 
-    public async Task<string> ExecuteAsync(string name, JsonObject args, List<AssistantAction> actions, CancellationToken ct)
+    public async Task<string> ExecuteAsync(string name, JsonObject args, List<AssistantAction> actions, List<AssistantCard> cards, CancellationToken ct)
     {
         object result;
         try
         {
             result = name switch
             {
-                "list_parkings" => await ListParkings(args, ct),
-                "get_parking" => await GetParking(args, ct),
+                "list_parkings" => await ListParkings(args, cards, ct),
+                "get_parking" => await GetParking(args, cards, ct),
                 "get_parking_trend" => await GetParkingTrend(args, ct),
                 "get_street_parking" => await GetStreetParking(args, ct),
                 "get_roadworks" => await GetRoadworks(args, ct),
                 "get_stats" => await GetStats(ct),
-                "search_events" => await SearchEvents(args, ct),
+                "search_events" => await SearchEvents(args, cards, ct),
                 "get_event" => await GetEvent(args, actions, ct),
                 "get_hotspots" => await GetHotspots(args, ct),
                 "plan_route" => await PlanRoute(args, actions, ct),
@@ -99,7 +116,7 @@ public sealed class AssistantTools(
 
     // ---------- parkings ----------
 
-    private async Task<object> ListParkings(JsonObject args, CancellationToken ct)
+    private async Task<object> ListParkings(JsonObject args, List<AssistantCard> cards, CancellationToken ct)
     {
         var kind = Filter(args, "kind");
         var onlyWithSpace = Flag(args, "only_with_space") == true;
@@ -131,6 +148,13 @@ public sealed class AssistantTools(
             _ => rows.OrderBy(p => p.Kind).ThenBy(p => p.Name),
         };
 
+        SetCard(cards, "parkings", sort switch
+        {
+            "least_busy" => "Minst drukke parkings",
+            "most_free" => "Parkings met de meeste plaats",
+            _ => "Parkings",
+        }, ordered.OrderBy(p => ranked.Contains(p) ? 0 : 1).Take(CardItems).Select(CardParking).ToList(), null); // verse metingen eerst, in dezelfde volgorde
+
         return new
         {
             count = rows.Count,
@@ -141,12 +165,13 @@ public sealed class AssistantTools(
         };
     }
 
-    private async Task<object> GetParking(JsonObject args, CancellationToken ct)
+    private async Task<object> GetParking(JsonObject args, List<AssistantCard> cards, CancellationToken ct)
     {
         var parking = await FindParking(Text(args, "parking"), ct);
         if (parking is null) return new { error = "Die parking kennen we niet. Gebruik list_parkings om de namen te zien." };
 
         var dto = parking.ToDto(DateTime.UtcNow);
+        SetCard(cards, "parkings", "Parking", [CardParking(dto)], null);
         var local = StreetParkingZones.LocalTime(DateTime.UtcNow);
         var city = cityRates.For(dto.Slug, local);
         decimal? hourly = city?.Periods.FirstOrDefault(p => p.Key == city.ActiveKey)?.HourlyEur;
@@ -255,6 +280,30 @@ public sealed class AssistantTools(
         return result is IValueHttpResult { Value: { } value } ? value : new { error = "Geen statistieken beschikbaar." };
     }
 
+    private const int CardItems = 6;
+
+    /// <summary>Een nieuw resultaat van hetzelfde soort vervangt het vorige; geen resultaat haalt het kaartje weg.</summary>
+    private static void SetCard(List<AssistantCard> cards, string type, string title,
+        IReadOnlyList<AssistantParkingItem>? parkings, IReadOnlyList<AssistantEventItem>? events)
+    {
+        cards.RemoveAll(c => c.Type == type);
+        if ((parkings?.Count ?? events?.Count ?? 0) > 0) cards.Add(new AssistantCard(type, title, events, parkings));
+    }
+
+    private static AssistantParkingItem CardParking(ParkingDto p)
+    {
+        var live = p.Status is { IsStale: false };
+        return new AssistantParkingItem(
+            p.Slug, p.Name, p.Address, p.Capacity,
+            live ? p.Status!.Available : null, live ? p.Status!.Occupancy : null,
+            p.Status?.IsOpen, p.Status?.IsStale ?? false);
+    }
+
+    private static AssistantEventItem CardEvent(EventDto e) => new(
+        e.Id, e.Name, e.StartsAtUtc,
+        e.StartsAtUtc is { } s ? $"{DutchDate(StreetParkingZones.LocalTime(s))} om {StreetParkingZones.LocalTime(s):HH:mm}" : e.DayTimeLabel,
+        e.Place, e.TicketPriceLabel, e.IsHappeningNow, e.Tags);
+
     private static object Summary(ParkingDto p) => new
     {
         slug = p.Slug,
@@ -296,12 +345,14 @@ public sealed class AssistantTools(
 
     // ---------- evenementen ----------
 
-    private async Task<object> SearchEvents(JsonObject args, CancellationToken ct)
+    private async Task<object> SearchEvents(JsonObject args, List<AssistantCard> cards, CancellationToken ct)
     {
         var words = (Filter(args, "query") is { } q ? Normalize(q, keepSpaces: true) : "")
             .Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var place = Filter(args, "place") is { } pl ? Normalize(pl) : null;
         var kind = Filter(args, "kind") is { } k ? Normalize(k) : null;
+        var tags = (Text(args, "tags") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(t => t.ToLowerInvariant().Replace(' ', '-').Replace('_', '-')).ToArray();
         var fromDate = Date(args, "from_date");
         var toDate = Date(args, "to_date");
         var includePast = Flag(args, "include_past") == true;
@@ -320,6 +371,7 @@ public sealed class AssistantTools(
                 if (toDate is not null && (local is null || local > toDate.Value.ToDateTime(TimeOnly.MinValue))) return false;
                 if (place is not null && !Normalize(x.Dto.Place ?? "").Contains(place)) return false;
                 if (kind is not null && !Normalize(x.Dto.Kind ?? "").Contains(kind)) return false;
+                if (!tags.All(x.Dto.Tags.Contains)) return false;
                 var haystack = Normalize($"{x.Dto.Name} {x.Dto.Place} {x.Dto.Kind} {x.Dto.SocialSummary}", keepSpaces: true);
                 return words.All(haystack.Contains);
             })
@@ -328,6 +380,8 @@ public sealed class AssistantTools(
         var ordered = popular
             ? rows.OrderByDescending(x => (x.Dto.InterestedCount ?? 0) + (x.Dto.GoingCount ?? 0))
             : rows.OrderBy(x => x.Dto.StartsAtUtc is null).ThenBy(x => x.Dto.StartsAtUtc);
+
+        SetCard(cards, "events", "Evenementen", null, ordered.Take(CardItems).Select(x => CardEvent(x.Dto)).ToList());
 
         return new
         {
@@ -372,7 +426,7 @@ public sealed class AssistantTools(
     private static EventDto ToDto(EventEntity e) => new(
         e.Id, e.Url, e.Name, e.CoverImageUrl, e.CoverAccessibilityCaption, e.IsOnline, e.IsPast,
         e.IsHappeningNow, e.StartsAtUtc, e.DayTimeLabel, e.Place?.Name,
-        e.Kind, e.SocialSummary, e.InterestedCount, e.GoingCount, e.WentCount, e.TicketPriceLabel);
+        e.Kind, e.SocialSummary, e.InterestedCount, e.GoingCount, e.WentCount, e.TicketPriceLabel, e.Tags);
 
     private static object Summary(EventDto e)
     {
@@ -391,6 +445,7 @@ public sealed class AssistantTools(
             happening_now = e.IsHappeningNow,
             place = e.Place,
             kind = e.Kind,
+            tags = e.Tags,
             price = e.TicketPriceLabel,
             interested = e.InterestedCount,
             going = e.GoingCount,
@@ -711,6 +766,7 @@ public sealed class AssistantTools(
                     ["to_date"] = P("string", "Tot en met deze datum, jjjj-mm-dd."),
                     ["place"] = P("string", "Naam van de zaal of plaats."),
                     ["kind"] = P("string", "Soort evenement, bijvoorbeeld muziek of theater."),
+                    ["tags"] = P("string", "Alleen evenementen met al deze tags, gescheiden door komma's. Mogelijk: " + string.Join(", ", EventTags.Rule.Concat(EventTags.Ai.Keys)) + ". Niet alle evenementen hebben al tags."),
                     ["sort"] = P("string", "Volgorde: soon (eerstvolgende, standaard) of popular (meeste interesse).", "soon", "popular"),
                     ["limit"] = P("integer", "Hoeveel evenementen, 1 tot 15."),
                     ["include_past"] = P("boolean", "Ook voorbije evenementen."),

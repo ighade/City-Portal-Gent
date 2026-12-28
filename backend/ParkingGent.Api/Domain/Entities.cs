@@ -292,4 +292,10 @@ public class EventEntity
     public string? Description { get; set; }
     public DateTime? DescriptionFetchedAtUtc { get; set; }
     public DateTime ImportedAtUtc { get; set; }
+    /// <summary>Tags uit <see cref="Services.EventTags"/>: een deel uit onze eigen gegevens, een deel door het lokale taalmodel uit de tekst.</summary>
+    public string[] Tags { get; set; } = [];
+    /// <summary>Wanneer het taalmodel dit evenement taggde; null zolang dat nog moet gebeuren.</summary>
+    public DateTime? TagsGeneratedAtUtc { get; set; }
+    /// <summary>Of het taalmodel de beschrijving kende; zonder beschrijving taggen we opnieuw zodra die er is.</summary>
+    public bool TagsUsedDescription { get; set; }
 }

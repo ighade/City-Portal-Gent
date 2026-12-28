@@ -136,6 +136,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.Kind).HasMaxLength(30);
             e.Property(x => x.SocialSummary).HasMaxLength(200);
             e.Property(x => x.TicketPriceLabel).HasMaxLength(100);
+            e.Property(x => x.Tags).HasColumnType("text[]").HasDefaultValueSql("'{}'");
             e.HasOne(x => x.Place).WithMany(x => x.Events).HasForeignKey(x => x.PlaceId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(x => x.StartsAtUtc);
         });
