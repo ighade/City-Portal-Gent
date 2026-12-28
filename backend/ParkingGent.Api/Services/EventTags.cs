@@ -19,6 +19,11 @@ public static partial class EventTags
     public const string TransitFriendly = "transit-friendly";
 
     public const int MaxAiTags = 5;
+
+    /// <summary>Tagrondes per evenement: twee keer nieuwe tags zoeken, een derde keer de gevonden tags controleren.</summary>
+    public const int TagPassCount = 3;
+    public const int MinParkingCapacity = 50;
+    public const int MinStopRoutes = 2;
     public const double ParkingMeters = 500;
     public const double TransitMeters = 250;
 
@@ -60,29 +65,86 @@ public static partial class EventTags
         ["kid-care"] = "the text mentions childcare or activities for children while parents attend",
     };
 
-    /// <summary>Het taalmodel kan alleen kiezen uit deze lijst; wat het toch anders schrijft, valt weg.</summary>
-    public static IReadOnlyList<string> CleanAi(IEnumerable<string?> tags) =>
-        tags.Where(t => t is not null && Ai.ContainsKey(t)).Select(t => t!).Distinct().Take(MaxAiTags).ToList();
+    private static Regex Kw(string pattern) =>
+        new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+
+    /// <summary>
+    /// Tags die iets beweren wat je niet uit een titel afleidt. Het model mag ze alleen geven als er ook een
+    /// woord (NL/FR/EN) in de tekst staat dat erbij past.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, Regex> Corroboration = new Dictionary<string, Regex>
+    {
+        ["donation-based"] = Kw(@"vrije bijdrage|vrijwillige bijdrage|pay[ -]what you|donati\w*|\bgifte?n?\b|prix libre|naar eigen believen"),
+        ["vip"] = Kw(@"\bvip\b"),
+        ["early-bird"] = Kw(@"early[ -]?bird|vroege? ?vogel|voorverkoop|pre-?sale|prévente"),
+        ["rsvp-required"] = Kw(@"rsvp|inschrijv\w*|registr\w*|reserv\w*|aanmeld\w*|sign[ -]?up|inscri\w*"),
+        ["hybrid"] = Kw(@"hybride?|hybrid|online|livestream|streaming|virtu\w+|en ligne"),
+        ["livestream"] = Kw(@"live[ -]?stream\w*|streaming|gestreamd|streamed|en direct|webcast"),
+        ["rooftop"] = Kw(@"rooftop|dakterras|op het dak|\btoit\b"),
+        ["waterfront"] = Kw(@"kaai|\bkade\b|gracht|\bleie\b|schelde|haven|graslei|korenlei|vaart|waterfront|\bquai\b|canal|rivi[eè]re|harbou?r|\bdock\b"),
+        ["pop-up"] = Kw(@"pop[ -]?up|eenmalig|tijdelijk"),
+        ["covered"] = Kw(@"overdekt|overkapt|onder (een )?(dak|tent)|\btent\b|covered|couvert|chapiteau"),
+        ["rain-or-shine"] = Kw(@"rain or shine|regen of zon|(bij|ongeacht) (elk|het) weer|elk weer|any weather|par tous les temps|quel que soit le temps"),
+        // "niet rolstoeltoegankelijk" mag de tag niet geven.
+        ["wheelchair-accessible"] = Kw(@"(?<!\b(?:niet|geen|not|non|pas|no|zonder|without)\s+(?:\w+\s+){0,3})(?:rolstoel\w*|wheelchair\w*|fauteuils? roulants?|\bpmr\b|\bpbm\b)"),
+        ["alcohol-free"] = Kw(@"alcohol[ -]?(?:vrij\w*|free|loos)|zonder alcohol|sans alcool|alcoolvrij"),
+        ["kid-care"] = Kw(@"kinderopvang|kinderoppas|kinderbegeleiding|\boppas\b|child[ -]?care|babysit\w*|garderie|cr[eè]che|kinderhoek|kids?[ -](corner|area)"),
+    };
+
+    private static string Squash(string s) => Regex.Replace(s.ToLowerInvariant(), @"\s+", " ").Trim();
+
+    /// <summary>
+    /// Houdt een tag alleen over als hij in de lijst staat, het model een letterlijk stuk uit de tekst als bewijs gaf
+    /// en, voor de risicovolle tags, er ook een passend woord in de tekst staat.
+    /// </summary>
+    public static IReadOnlyList<string> CleanAi(IEnumerable<(string? Tag, string? Evidence)> found, string text)
+    {
+        var squashed = Squash(text);
+        return found
+            .Where(f => f.Tag is not null && Ai.ContainsKey(f.Tag) && Quoted(f.Evidence, squashed) && Corroborated(f.Tag, text))
+            .Select(f => f.Tag!).Distinct().Take(MaxAiTags).ToList();
+    }
+
+    /// <summary>Behoudt alleen de tags uit de lijst waarvoor, indien nodig, ook een passend woord in de tekst staat.</summary>
+    public static IReadOnlyList<string> KeepCorroborated(IEnumerable<string> tags, string text) =>
+        tags.Where(t => Ai.ContainsKey(t) && Corroborated(t, text)).Distinct().Take(MaxAiTags).ToList();
+
+    private static bool Quoted(string? evidence, string squashedText)
+    {
+        var quote = Squash((evidence ?? "").TrimEnd('.', '…'));
+        return quote.Length >= 3 && squashedText.Contains(quote, StringComparison.Ordinal);
+    }
+
+    private static bool Corroborated(string tag, string text) =>
+        !Corroboration.TryGetValue(tag, out var re) || re.IsMatch(text);
 
     [GeneratedRegex(@"\b(gratis|free|kosteloos|vrije toegang)\b", RegexOptions.IgnoreCase)]
     private static partial Regex FreeLabel();
 
+    /// <summary>Een bedrag in het label: dan is het niet (volledig) gratis, bv. "Gratis voor kinderen, €12".</summary>
+    [GeneratedRegex(@"[€$£]|\d|\b(eur|euro)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AmountLabel();
+
+    /// <summary>Een terugkerend evenement is dezelfde naam op dezelfde plaats; twee losse "Quiz"-avonden elders zijn dat niet.</summary>
+    public static string? RecurringKey(string name, string? placeId) =>
+        placeId is null ? null : $"{name.Trim().ToLowerInvariant()}|{placeId}";
+
     [GeneratedRegex(@"(uitverkocht|sold[ -]?out)", RegexOptions.IgnoreCase)]
     private static partial Regex SoldOutLabel();
 
-    /// <param name="recurringNames">Namen (kleine letters) die bij meer dan één evenement voorkomen.</param>
-    /// <param name="parkings">Coördinaten van alle parkings.</param>
-    /// <param name="stops">Coördinaten van alle haltes.</param>
+    /// <param name="recurringKeys">Sleutels (<see cref="RecurringKey"/>) die bij meer dan één evenement voorkomen.</param>
+    /// <param name="parkings">Coördinaten van de parkings met een echte capaciteit.</param>
+    /// <param name="stops">Coördinaten van de haltes met meerdere lijnen of een tram.</param>
     public static List<string> RuleTags(
-        EventEntity e, ISet<string> recurringNames,
+        EventEntity e, ISet<string> recurringKeys,
         IReadOnlyList<(double Lat, double Lon)> parkings, IReadOnlyList<(double Lat, double Lon)> stops)
     {
         var tags = new List<string>();
         var price = e.TicketPriceLabel ?? "";
-        if (FreeLabel().IsMatch(price)) tags.Add(Free);
+        if (FreeLabel().IsMatch(price) && !AmountLabel().IsMatch(price)) tags.Add(Free);
         if (SoldOutLabel().IsMatch(price)) tags.Add(SoldOut);
         if (e.IsOnline) tags.Add(Online);
-        if (recurringNames.Contains(e.Name.Trim().ToLowerInvariant())) tags.Add(Recurring);
+        if (RecurringKey(e.Name, e.PlaceId ?? e.Place?.Id) is { } key && recurringKeys.Contains(key)) tags.Add(Recurring);
 
         if (e.Place is { Latitude: { } lat, Longitude: { } lon } && !e.IsOnline)
         {

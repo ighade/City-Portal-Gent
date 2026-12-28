@@ -298,4 +298,6 @@ public class EventEntity
     public DateTime? TagsGeneratedAtUtc { get; set; }
     /// <summary>Of het taalmodel de beschrijving kende; zonder beschrijving taggen we opnieuw zodra die er is.</summary>
     public bool TagsUsedDescription { get; set; }
+    /// <summary>Hoeveel tagrondes klaar zijn (zie <see cref="Services.EventTags.TagPassCount"/>); bij de laatste is het klaar.</summary>
+    public int TagPasses { get; set; }
 }

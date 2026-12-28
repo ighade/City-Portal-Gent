@@ -59,7 +59,8 @@ function EventCard({ event, featured = false }: { event: GentEvent; featured?: b
         </div>
         {!!event.tags?.length && (
           <div className="event-tags">
-            {event.tags.filter((t) => t !== 'online').slice(0, CARD_TAGS).map((t) => <span key={t} className="event-tag">{tagLabel(t)}</span>)}
+            {event.tags.slice(0, CARD_TAGS).map((t) => <span key={t} className="event-tag">{tagLabel(t)}</span>)}
+            {event.tags.length > CARD_TAGS && <span className="event-tag" title={event.tags.slice(CARD_TAGS).map(tagLabel).join(', ')}>+{event.tags.length - CARD_TAGS}</span>}
           </div>
         )}
       </div>
@@ -142,9 +143,13 @@ export function Events() {
         <div className="event-tools">
           <input className="input" type="search" placeholder="Zoek op naam of plaats" value={query} onChange={(e) => setQuery(e.target.value)} />
           <div className="event-filters" role="group" aria-label="Filter">
-            {([['all', 'Alles'], ['week', 'Komende 7 dagen'], ['free', 'Zonder ticketprijs']] as const).map(([key, label]) => (
-              <button key={key} type="button" className={`chip${filter === key ? ' chip-on' : ''}`} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>
-            ))}
+            {([['all', 'Alles'], ['week', 'Komende 7 dagen'], ['free', 'Zonder ticketprijs']] as const).map(([key, label]) => {
+              // "Alles" is geen filter: het wist ook de gekozen tag.
+              const on = key === 'all' ? filter === 'all' && !tag : filter === key
+              return (
+                <button key={key} type="button" className={`chip${on ? ' chip-on' : ''}`} aria-pressed={on} onClick={() => { setFilter(key); if (key === 'all') setTag(null) }}>{label}</button>
+              )
+            })}
           </div>
           {popularTags.length > 0 && (
             <div className="event-filters" role="group" aria-label="Tags">

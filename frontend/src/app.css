@@ -520,7 +520,7 @@ code { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; 
 .event-filters { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink-2); padding: 6px 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
 .chip:hover { border-color: var(--brand); color: var(--brand-strong); }
-.chip-on, .chip-on:hover { background: var(--brand); border-color: var(--brand); color: #fff; }
+.chip-on, .chip-on:hover, .chip.chip-on, .chip.chip-on:hover { background: var(--brand); border-color: var(--brand); color: #fff; }
 .event-count { margin-bottom: 10px; }
 .event-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
 .event-card { padding: 0; overflow: hidden; display: flex; flex-direction: column; color: inherit; text-decoration: none; border-radius: var(--r-lg); transition: transform .18s, box-shadow .18s; }

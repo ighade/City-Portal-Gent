@@ -292,6 +292,9 @@ namespace ParkingGent.Api.Data.Migrations
                     b.Property<DateTime?>("StartsAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("TagPasses")
+                        .HasColumnType("integer");
+
                     b.Property<string[]>("Tags")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
