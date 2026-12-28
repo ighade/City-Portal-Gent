@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { tagLabel } from '../eventTags'
+import { EventGridSkeleton } from '../components/Skeleton'
+import { useReveal } from '../hooks/useReveal'
 import type { GentEvent } from '../types'
 
 const dateFmt = new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', day: 'numeric', month: 'short' })
@@ -31,7 +33,7 @@ function EventCard({ event, featured = false }: { event: GentEvent; featured?: b
   const showImage = event.coverImageUrl && !imageFailed
 
   return (
-    <Link className={`card event-card${featured ? ' event-card-featured' : ''}`} to={`/events/${encodeURIComponent(event.id)}`}>
+    <Link data-reveal className={`card event-card${featured ? ' event-card-featured' : ''}`} to={`/events/${encodeURIComponent(event.id)}`}>
       <div className="event-cover">
         {showImage ? (
           <img src={event.coverImageUrl!} alt={event.coverCaption ?? event.name} loading="lazy" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} />
@@ -74,6 +76,8 @@ export function Events() {
   const [tag, setTag] = useState<string | null>(null)
   const [count, setCount] = useState(PAGE_SIZE)
   const sentinelRef = useRef<HTMLDivElement>(null)
+  const heroRef = useRef<HTMLElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -125,9 +129,12 @@ export function Events() {
     return () => observer.disconnect()
   }, [hasMore, count])
 
+  useReveal(heroRef, [], { selector: '.events-hero > *', y: 14, stagger: 0.08 })
+  useReveal(gridRef, [shown.length, loading], { y: 24, stagger: 0.05 })
+
   return (
     <>
-      <section className="events-hero">
+      <section className="events-hero" ref={heroRef}>
         <div>
           <h1>Evenementen in Gent</h1>
           <p>Wat er binnenkort te doen is. Kom je met de wagen? Check de bezetting van de parkings op de kaart.</p>
@@ -150,7 +157,7 @@ export function Events() {
       </section>
 
       {loading ? (
-        <div className="empty">Even geduld…</div>
+        <EventGridSkeleton />
       ) : error ? (
         <div className="empty">{error}</div>
       ) : visible.length === 0 ? (
@@ -158,7 +165,7 @@ export function Events() {
       ) : (
         <>
           <p className="small muted event-count">{visible.length} evenement{visible.length === 1 ? '' : 'en'}</p>
-          <div className="event-grid">
+          <div className="event-grid" ref={gridRef}>
             {shown.map((e, i) => <EventCard key={e.id} event={e} featured={i === 0 && filter === 'all' && !query.trim()} />)}
           </div>
           {hasMore && <div ref={sentinelRef} style={{ height: 1 }} aria-hidden="true" />}

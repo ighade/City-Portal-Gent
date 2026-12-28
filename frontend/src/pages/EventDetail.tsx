@@ -1,10 +1,12 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { LinkupButton } from '../components/Linkups'
 import { EventParkings } from '../components/EventParkings'
+import { EventDetailSkeleton } from '../components/Skeleton'
 import { tagLabel } from '../eventTags'
+import { useReveal } from '../hooks/useReveal'
 import type { GentEventDetail } from '../types'
 
 const dateFmt = new Intl.DateTimeFormat('nl-BE', { timeZone: 'Europe/Brussels', weekday: 'long', day: 'numeric', month: 'long' })
@@ -94,18 +96,21 @@ export function EventDetail() {
   }, [id])
 
   const tickets = useMemo(() => ticketLinks(data?.description), [data])
+  const pageRef = useRef<HTMLDivElement>(null)
+  useReveal(pageRef, [data?.event.id], { selector: '[data-reveal]', y: 16, stagger: 0.09 })
+  useReveal(pageRef, [data?.event.id], { selector: '.event-hero-shade > *, .event-facts > div, .event-actions > *', y: 10, stagger: 0.05, delay: 0.25, duration: 0.4 })
 
   if (error) return <div className="empty">{error} <Link to="/events">Terug naar alle evenementen</Link></div>
-  if (!data) return <div className="empty">Even geduld…</div>
+  if (!data) return <EventDetailSkeleton />
 
   const { event, description } = data
   const start = event.startsAtUtc ? new Date(event.startsAtUtc) : null
   const canRoute = !event.isOnline && !!event.place
 
   return (
-    <>
-      <Link className="back" to="/events">← Alle evenementen</Link>
-      <article className="event-detail card">
+    <div ref={pageRef}>
+      <Link className="back" to="/events" data-reveal>← Alle evenementen</Link>
+      <article className="event-detail card" data-reveal>
         <div className="event-hero">
           {event.coverImageUrl && !imageFailed ? (
             <img
@@ -182,7 +187,7 @@ export function EventDetail() {
           </aside>
         </div>
       </article>
-      <EventParkings event={event} />
-    </>
+      <div data-reveal><EventParkings event={event} /></div>
+    </div>
   )
 }

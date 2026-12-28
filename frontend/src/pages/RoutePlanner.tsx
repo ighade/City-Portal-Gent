@@ -20,6 +20,7 @@ import { LinkupButton } from '../components/Linkups'
 import { TransitDeparturesPanel } from '../components/TransitDepartures'
 import { TransitLegsOverview } from '../components/TransitLegsOverview'
 import { ChargingStationsPanel } from '../components/ChargingStationsPanel'
+import { ListSkeleton } from '../components/Skeleton'
 import type { ChargingStation } from '../chargingStations'
 import { fetchWorks, KIND_ORDER, KINDS, timing } from '../roadworks'
 import type { Timing, Work, WorkKind } from '../roadworks'
@@ -490,7 +491,7 @@ export function RoutePlanner() {
             <div className="rental-list">
               <strong>Deelfietsen dichtbij ({rentalOriginLabel})</strong>
               <p className="note">Normaal tarief: {RENTAL_TARIFF_LABEL}.{rideMinutes !== undefined ? ` Geschatte kost voor deze rit${bikeTrip ? ' (alleen het fietsgedeelte)' : ''}: ${rentalCostLabel(rideMinutes)}.` : ''}</p>
-              {rentalLoading && <p className="note">Deelfietsen laden…</p>}
+              {rentalLoading && <ListSkeleton rows={2} label="Deelfietsen laden…" />}
               {rentalError && <div className="banner">{rentalError}</div>}
               {!rentalLoading && !rentalError && nearbyBikes.length === 0 && <p className="note">Geen beschikbare deelfietsen gevonden.</p>}
               {nearbyBikes.map(({ bike, distance }) => (

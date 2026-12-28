@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api'
+import { TableSkeleton } from '../components/Skeleton'
 import type { AdminEvent, ManualEventInput } from '../types'
 
 const blank = {
@@ -58,11 +59,12 @@ export function EventManagement() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState(false)
 
   const load = useCallback(() => {
     api.admin
       .events()
-      .then(setEvents)
+      .then((rows) => { setEvents(rows); setLoaded(true) })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Evenementen konden niet geladen worden.'))
   }, [])
 
@@ -169,6 +171,7 @@ export function EventManagement() {
         </form>
       )}
 
+      {!loaded && !error && <TableSkeleton rows={3} columns={4} label="Evenementen laden…" />}
       {events.length > 0 && (
         <div className="table-wrap" style={{ marginTop: 16 }}>
           <table className="table">

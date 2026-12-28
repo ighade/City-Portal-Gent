@@ -1,4 +1,6 @@
+import { useRef } from 'react'
 import { useApp } from '../context/AppContext'
+import { useReveal } from '../hooks/useReveal'
 
 /**
  * Waar de cijfers vandaan komen en wat ze niet zijn. Een dashboard dat leunt op andermans
@@ -6,17 +8,19 @@ import { useApp } from '../context/AppContext'
  */
 export function Over() {
   const { meta, stats } = useApp()
+  const pageRef = useRef<HTMLDivElement>(null)
+  useReveal(pageRef, [], { stagger: 0.1 })
 
   return (
-    <>
-      <div className="page-head">
+    <div ref={pageRef}>
+      <div className="page-head" data-reveal>
         <div>
           <h1>Over City Portal Gent</h1>
           <p>Wat er getoond wordt, waar het vandaan komt, en wat het niet is.</p>
         </div>
       </div>
 
-      <div className="card prose">
+      <div className="card prose" data-reveal>
         <h2>De bron</h2>
         <p>
           Alles op deze kaart komt van <a href="https://data.stad.gent">data.stad.gent</a>, het open
@@ -117,6 +121,6 @@ export function Over() {
           </p>
         )}
       </div>
-    </>
+    </div>
   )
 }

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CardSkeleton, StatsSkeleton, TableSkeleton } from '../components/Skeleton'
+import { useReveal } from '../hooks/useReveal'
 import { fetchWorks, isOpenEnded, KIND_ORDER, KINDS, timing } from '../roadworks'
 import type { Timing, Work } from '../roadworks'
 
@@ -9,6 +11,7 @@ export function AdminWorks() {
   const [works, setWorks] = useState<Work[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const pageRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -43,12 +46,24 @@ export function AdminWorks() {
       .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || (a.end?.getTime() ?? 0) - (b.end?.getTime() ?? 0))
   }, [works, query])
 
+  useReveal(pageRef, [works !== null])
+
   if (error) return <div className="empty">Kon de werken niet laden: {error}</div>
-  if (!works) return <div className="empty">Werken laden…</div>
+  if (!works) {
+    return (
+      <>
+        <section className="card"><StatsSkeleton count={9} /></section>
+        <div className="admin-columns" style={{ marginTop: 16 }}>
+          <CardSkeleton rows={6} label="Werken laden…" />
+          <section className="card"><TableSkeleton rows={5} columns={4} label="Werken laden…" /></section>
+        </div>
+      </>
+    )
+  }
 
   return (
-    <>
-      <section className="card">
+    <div ref={pageRef}>
+      <section className="card" data-reveal>
         <div className="card-title">
           <div>
             <h2>Werken in Gent</h2>
@@ -69,7 +84,7 @@ export function AdminWorks() {
         </div>
       </section>
 
-      <div className="admin-columns" style={{ marginTop: 16 }}>
+      <div className="admin-columns" style={{ marginTop: 16 }} data-reveal>
         <section className="card">
           <h2>Top eigenaars (nu bezig)</h2>
           <ul className="admin-list">
@@ -80,7 +95,7 @@ export function AdminWorks() {
         </section>
       </div>
 
-      <section className="card">
+      <section className="card" data-reveal>
         <div className="card-title">
           <h2>Lopende werken ({rows.length})</h2>
           <input className="input" type="search" placeholder="Zoek op eigenaar, gevolg of soort" aria-label="Zoek werken"
@@ -106,6 +121,6 @@ export function AdminWorks() {
         </div>
         {rows.length > 300 && <p className="small muted">Eerste 300 van {rows.length} getoond; verfijn de zoekopdracht.</p>}
       </section>
-    </>
+    </div>
   )
 }

@@ -15,6 +15,7 @@ import { RoutePlanner } from './pages/RoutePlanner'
 import { Vrienden } from './pages/Vrienden'
 import { ResetPassword } from './pages/ResetPassword'
 import { AdminWorks } from './pages/AdminWorks'
+import { PageSkeleton } from './components/Skeleton'
 
 export default function App() {
   const { isAdmin, adminChecked } = useApp()
@@ -33,7 +34,7 @@ export default function App() {
             rechtstreekse link naar /beheer terug voordat de controle binnen is. */}
         <Route
           path="beheer"
-          element={!adminChecked ? <div className="empty">Even geduld…</div> : isAdmin ? <AdminLayout /> : <AdminLogin />}
+          element={!adminChecked ? <PageSkeleton /> : isAdmin ? <AdminLayout /> : <AdminLogin />}
         >
           <Route index element={<AdminDashboard />} />
           <Route path="tarieven" element={<AdminPrices />} />

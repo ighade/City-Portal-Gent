@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchNearbyChargingStations, formatDistance } from '../chargingStations'
 import type { ChargingStation } from '../chargingStations'
+import { useReveal } from '../hooks/useReveal'
+import { ListSkeleton } from './Skeleton'
 import './ChargingStationsPanel.css'
 
 interface Props {
@@ -18,6 +20,7 @@ export function ChargingStationsPanel({ destination, selectedId, onSelect, onSho
   // Er is geen live bezetting beschikbaar; de gebruiker kan een paal zelf als bezet markeren.
   const [busy, setBusy] = useState<Set<string>>(new Set())
 
+  const panelRef = useRef<HTMLDivElement>(null)
   const lat = destination?.lat
   const lon = destination?.lon
 
@@ -45,15 +48,17 @@ export function ChargingStationsPanel({ destination, selectedId, onSelect, onSho
   // Bij het verlaten van het paneel verdwijnen de laadpalen ook van de kaart.
   useEffect(() => () => { onShownChange([]); onSelect(null) }, [])  // eslint-disable-line react-hooks/exhaustive-deps
 
+  useReveal(panelRef, [shown], { y: 10, stagger: 0.05, duration: 0.4 })
+
   return (
-    <div className="charging-panel">
+    <div className="charging-panel" ref={panelRef}>
       <strong>Laadpalen bij je bestemming</strong>
       {!destination && <p className="note">Kies eerst een bestemming.</p>}
-      {loading && <p className="note">Laadpalen laden…</p>}
+      {loading && <ListSkeleton rows={2} label="Laadpalen laden…" />}
       {error && <div className="banner">{error}</div>}
       {!loading && !error && destination && shown.length === 0 && <p className="note">Geen laadpalen gevonden.</p>}
       {shown.map((s, i) => (
-        <div key={s.id} className={`charging-item${i === 0 ? ' nearest' : ''}${s.id === selectedId ? ' selected' : ''}`} onClick={() => onSelect(s.id)}>
+        <div key={s.id} data-reveal className={`charging-item${i === 0 ? ' nearest' : ''}${s.id === selectedId ? ' selected' : ''}`} onClick={() => onSelect(s.id)}>
           <span>
             {s.street} · {formatDistance(s.distanceMeters)}
             <small>{[s.operator, s.type, s.kw ? `${s.kw} kW` : null, s.location].filter(Boolean).join(' · ')}</small>

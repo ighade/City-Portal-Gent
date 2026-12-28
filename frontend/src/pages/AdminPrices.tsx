@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../api'
 import { activeRateText } from '../components/RateInfo'
+import { CardSkeleton, TableSkeleton } from '../components/Skeleton'
+import { useReveal } from '../hooks/useReveal'
 import type { AdminParking, ManualParkingRate, StreetTariffAdmin } from '../types'
 
 type AmountField = 'weekdayHourlyEur' | 'daytimeMaximumEur' | 'nighttimeMaximumEur' | 'dailyMaximumEur' | 'weekendHourlyEur'
@@ -68,6 +70,7 @@ export function AdminPrices() {
   const [editing, setEditing] = useState<string | null>(null)
   const [rate, setRate] = useState<ManualParkingRate>({ ...blankRate })
   const [adding, setAdding] = useState(false)
+  const pageRef = useRef<HTMLDivElement>(null)
   const [newName, setNewName] = useState('')
   const [newAddress, setNewAddress] = useState('')
   const [newRate, setNewRate] = useState<ManualParkingRate>({ ...blankRate })
@@ -167,11 +170,20 @@ export function AdminPrices() {
     }, 'De parking kon niet toegevoegd worden.')
   }
 
-  if (loading) return <p className="muted">Tarieven laden…</p>
+  useReveal(pageRef, [loading])
+
+  if (loading) {
+    return (
+      <>
+        <CardSkeleton rows={4} label="Tarieven laden…" />
+        <section className="card" style={{ marginTop: 16 }}><TableSkeleton rows={5} columns={4} label="Parkings laden…" /></section>
+      </>
+    )
+  }
 
   return (
-    <>
-      <section className="card">
+    <div ref={pageRef}>
+      <section className="card" data-reveal>
         <div className="card-title">
           <div>
             <h2>Straatzones</h2>
@@ -199,7 +211,7 @@ export function AdminPrices() {
         </div>
       </section>
 
-      <section className="card">
+      <section className="card" data-reveal>
         <div className="card-title">
           <h2>Parkings</h2>
           <div className="row">
@@ -252,7 +264,7 @@ export function AdminPrices() {
         {error && <p className="small note" role="alert">{error}</p>}
         {message && <p className="small note" role="status">{message}</p>}
       </section>
-    </>
+    </div>
   )
 }
 

@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api'
 import { LinkupButton } from '../components/Linkups'
 import { FavoriteButton, FavoriteMessage, useFavoriteParkings } from '../components/FavoriteParking'
+import { ParkingDetailSkeleton } from '../components/Skeleton'
+import { useReveal } from '../hooks/useReveal'
 import { OccupancyMeter } from '../components/OccupancyMeter'
 import { ManualRateInfo } from '../components/RateInfo'
 import { TimeChart } from '../components/TimeChart'
@@ -25,6 +27,7 @@ export function Detail() {
   const [hours, setHours] = useState(24)
   const [error, setError] = useState<string | null>(null)
   const favorites = useFavoriteParkings()
+  const pageRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     setError(null)
@@ -36,6 +39,8 @@ export function Detail() {
     api.history(slug, hours).then(setPoints).catch(() => setPoints([]))
   }, [slug, hours])
 
+  useReveal(pageRef, [parking?.slug, parking?.hasLiveData, trend !== null])
+
   if (error) {
     return (
       <div className="empty">
@@ -43,13 +48,13 @@ export function Detail() {
       </div>
     )
   }
-  if (!parking) return <div className="empty">Even geduld…</div>
+  if (!parking) return <ParkingDetailSkeleton />
 
   const capacity = parking.status?.capacity || parking.capacity
 
   return (
-    <>
-      <div className="page-head">
+    <div ref={pageRef}>
+      <div className="page-head" data-reveal>
         <div>
           <Link to="/route" className="back">
             ← Naar routeplanner
@@ -62,7 +67,7 @@ export function Detail() {
         </div>
       </div>
 
-      <div className="card">
+      <div className="card" data-reveal>
         {!parking.isPublic && (
           <p className="banner" role="note">
             Deze stalling is voor personeel. Stad Gent meet en publiceert haar bezetting, maar je kunt
@@ -111,7 +116,7 @@ export function Detail() {
 
       {parking.hasLiveData ? (
         <>
-          <div className="card">
+          <div className="card" data-reveal>
             <div className="card-title">
               <h2>Vrije plaatsen — de laatste {WINDOWS.find(([h]) => h === hours)?.[1] ?? `${hours} uur`}</h2>
               <div className="segmented" role="group" aria-label="Tijdvenster">
@@ -125,7 +130,7 @@ export function Detail() {
             <TimeChart points={points} capacity={capacity} />
           </div>
 
-          <div className="card">
+          <div className="card" data-reveal>
             <div className="card-title">
               <h2>Hoe druk is het hier normaal?</h2>
             </div>
@@ -137,7 +142,7 @@ export function Detail() {
           </div>
         </>
       ) : (
-        <div className="card">
+        <div className="card" data-reveal>
           <p className="muted">
             {parking.isManual
               ? 'Deze parking is handmatig toegevoegd. Er zijn geen gegevens over de bezetting beschikbaar.'
@@ -145,7 +150,7 @@ export function Detail() {
           </p>
         </div>
       )}
-    </>
+    </div>
   )
 }
 

@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
+import { TableSkeleton } from '../components/Skeleton'
+import { useReveal } from '../hooks/useReveal'
 import type { AdminUser } from '../types'
 
 export function AdminUsers() {
@@ -9,6 +11,7 @@ export function AdminUsers() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const bodyRef = useRef<HTMLTableSectionElement>(null)
 
   const load = useCallback(async (q: string) => {
     try {
@@ -25,6 +28,8 @@ export function AdminUsers() {
     const timer = window.setTimeout(() => void load(query), 250)
     return () => window.clearTimeout(timer)
   }, [query, load])
+
+  useReveal(bodyRef, [users, loading], { y: 8, stagger: 0.03, duration: 0.35 })
 
   async function act(user: AdminUser, action: 'suspend' | 'unsuspend' | 'delete') {
     if (action === 'delete' && !window.confirm(`"${user.username}" definitief verwijderen? Account, vriendschappen en interesses gaan verloren.`)) return
@@ -60,17 +65,17 @@ export function AdminUsers() {
           value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
 
-      {loading && <p className="muted">Gebruikers laden…</p>}
+      {loading && <TableSkeleton columns={5} label="Gebruikers laden…" />}
       {!loading && (
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr><th>Gebruiker</th><th>E-mail</th><th>Aangemaakt</th><th>Status</th><th /></tr>
             </thead>
-            <tbody>
+            <tbody ref={bodyRef}>
               {users.length === 0 && <tr><td colSpan={5} className="muted">Geen gebruikers gevonden.</td></tr>}
               {users.map((u) => (
-                <tr key={u.id}>
+                <tr key={u.id} data-reveal>
                   <td>{u.username}</td>
                   <td>{u.email}</td>
                   <td>{new Date(u.createdAtUtc).toLocaleDateString('nl-BE')}</td>

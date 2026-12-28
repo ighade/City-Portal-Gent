@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { FriendsMap } from '../components/FriendsMap'
 import { Chat } from '../components/Chat'
+import { Bone, ListSkeleton, PageSkeleton, SkeletonRegion } from '../components/Skeleton'
+import { useReveal } from '../hooks/useReveal'
 import { friendStatus, initial, resizeAvatar } from '../friendsUi'
 import type { Friend, FriendMe, FriendsOverview } from '../types'
 
@@ -30,7 +32,7 @@ export function Vrienden() {
       .finally(() => setChecked(true))
   }, [])
 
-  if (!checked) return <div className="empty">Even geduld…</div>
+  if (!checked) return <PageSkeleton />
   if (!me) return <AuthCard onDone={setMe} />
   return <Dashboard me={me} onMe={setMe} onLogout={() => setMe(null)} />
 }
@@ -44,6 +46,8 @@ function AuthCard({ onDone }: { onDone: (me: FriendMe) => void }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
+  const cardRef = useRef<HTMLDivElement>(null)
+  useReveal(cardRef, [], { selector: ':scope > *', y: 12, stagger: 0.07 })
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -76,7 +80,7 @@ function AuthCard({ onDone }: { onDone: (me: FriendMe) => void }) {
   }
 
   return (
-    <div className="card auth-card">
+    <div className="card auth-card" ref={cardRef}>
       <h1>Vrienden</h1>
       <p className="muted">Meld je aan om te zien waar je vrienden zijn en naar welke evenementen ze gaan.</p>
       <div className="seg" role="tablist">
@@ -142,6 +146,8 @@ function Dashboard({ me, onMe, onLogout }: { me: FriendMe; onMe: (m: FriendMe) =
   const [newFriend, setNewFriend] = useState('')
   const [info, setInfo] = useState<string | null>(null)
   const [, setTick] = useState(0)
+  const dashboardRef = useRef<HTMLDivElement>(null)
+  useReveal(dashboardRef, [overview !== null, overview?.friends.length, overview?.events.length])
 
   const load = useCallback(async () => {
     try {
@@ -210,9 +216,9 @@ function Dashboard({ me, onMe, onLogout }: { me: FriendMe; onMe: (m: FriendMe) =
   }
 
   return (
-    <div className="vrienden-dashboard">
+    <div className="vrienden-dashboard" ref={dashboardRef}>
       {/* Header */}
-      <header className="vrienden-header">
+      <header className="vrienden-header" data-reveal>
         <div className="vrienden-header-content">
           <h1>Vrienden</h1>
           <div className="user-profile">
@@ -228,14 +234,14 @@ function Dashboard({ me, onMe, onLogout }: { me: FriendMe; onMe: (m: FriendMe) =
       {info && <div className="banner banner-ok" role="status">{info}</div>}
 
       {/* Chats: altijd open, schermvullend */}
-      <div className="vrienden-chats-section">
+      <div className="vrienden-chats-section" data-reveal>
         <Chat me={me} />
       </div>
 
       {/* Main Content */}
       <div className="vrienden-content">
           {/* Vrienden Section */}
-          <section className="vrienden-main-section">
+          <section className="vrienden-main-section" data-reveal>
             <div className="section-header">
               <h2>Vrienden</h2>
             </div>
@@ -243,7 +249,7 @@ function Dashboard({ me, onMe, onLogout }: { me: FriendMe; onMe: (m: FriendMe) =
             {/* Map */}
             <div className="friends-map-section">
               <div className="map-container">
-                {!overview ? <div className="empty">Even geduld…</div> : (
+                {!overview ? <Bone height={320} radius={12} style={{ width: '100%' }} /> : (
                   <FriendsMap friends={overview.friends} />
                 )}
               </div>
@@ -252,12 +258,12 @@ function Dashboard({ me, onMe, onLogout }: { me: FriendMe; onMe: (m: FriendMe) =
             {/* Friends List */}
             <div className="friends-list-section">
               <h3>Jouw vrienden ({overview?.friends.length ?? 0})</h3>
-              {overview?.friends.length === 0 ? (
+              {!overview ? <ListSkeleton rows={3} label="Vrienden laden…" /> : overview.friends.length === 0 ? (
                 <p className="muted">Je hebt nog geen vrienden toegevoegd.</p>
               ) : (
                 <ul className="friends-list">
                   {overview?.friends.map((f) => (
-                    <li key={f.id} className="friend-item">
+                    <li key={f.id} data-reveal className="friend-item">
                       <Avatar name={f.username} src={f.avatar} size={40} off={!f.online} />
                       <div className="friend-details">
                         <strong>{f.username}</strong>
@@ -324,12 +330,22 @@ function Dashboard({ me, onMe, onLogout }: { me: FriendMe; onMe: (m: FriendMe) =
           </section>
 
           {/* Events Section */}
-          <section className="vrienden-main-section">
+          <section className="vrienden-main-section" data-reveal>
             <div className="section-header">
               <h2>Evenementen</h2>
             </div>
             {!overview ? (
-              <div className="empty">Even geduld…</div>
+              <SkeletonRegion label="Evenementen laden…">
+                <div className="events-grid">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="event-card bone-card" aria-hidden="true">
+                      <Bone className="bone-line" width="75%" height={16} />
+                      <Bone className="bone-line" width="55%" />
+                      <Bone width={72} height={32} radius={999} />
+                    </div>
+                  ))}
+                </div>
+              </SkeletonRegion>
             ) : overview.events.length === 0 ? (
               <p className="muted">Nog geen interesses van je vrienden.</p>
             ) : (
@@ -337,7 +353,7 @@ function Dashboard({ me, onMe, onLogout }: { me: FriendMe; onMe: (m: FriendMe) =
                 {overview.events.map((e) => {
                   const byId = new Map(overview.friends.map((f) => [f.id, f]))
                   return (
-                    <Link key={e.id} to={`/events/${encodeURIComponent(e.id)}`} className="event-card">
+                    <Link key={e.id} to={`/events/${encodeURIComponent(e.id)}`} data-reveal className="event-card">
                       <div className="event-header">
                         <strong>{e.name}</strong>
                       </div>

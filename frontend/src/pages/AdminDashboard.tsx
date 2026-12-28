@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { useApp } from '../context/AppContext'
 import { ParkingMap } from '../components/ParkingMap'
 import { activeRateText } from '../components/RateInfo'
+import { CardSkeleton } from '../components/Skeleton'
+import { useReveal } from '../hooks/useReveal'
 import type { AdminParking, AuditEntry, StaleParking, SyncRun } from '../types'
 
 const STALE_MINUTES = 30
@@ -36,16 +38,21 @@ export function AdminDashboard() {
   const [adminParkings, setAdminParkings] = useState<AdminParking[]>([])
   const [busy, setBusy] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [ready, setReady] = useState(false)
+  const pageRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(() => {
     const fail = (e: unknown) => setNote(e instanceof Error ? e.message : 'Beheergegevens konden niet geladen worden.')
-    api.admin.runs(50).then(setRuns).catch(fail)
-    api.admin.stale(STALE_MINUTES).then(setStale).catch(fail)
-    api.admin.audit(10).then(setAudit).catch(fail)
-    api.admin.parkings().then(setAdminParkings).catch(fail)
+    void Promise.allSettled([
+      api.admin.runs(50).then(setRuns).catch(fail),
+      api.admin.stale(STALE_MINUTES).then(setStale).catch(fail),
+      api.admin.audit(10).then(setAudit).catch(fail),
+      api.admin.parkings().then(setAdminParkings).catch(fail),
+    ]).then(() => setReady(true))
   }, [])
 
   useEffect(load, [load])
+  useReveal(pageRef, [ready, stale.length > 0])
 
   const withData = parkings.filter((p) => p.hasLiveData)
   const withRates = adminParkings.filter((p) => p.cityRate || p.rate)
@@ -75,8 +82,8 @@ export function AdminDashboard() {
   }
 
   return (
-    <>
-      <div className="card">
+    <div ref={pageRef}>
+      <div className="card" data-reveal>
         <div className="row">
           <button className="btn btn-primary" disabled={busy !== null} onClick={() => run('sync')}>
             {busy === 'sync' ? 'Bezig…' : 'Nu ophalen'}
@@ -89,8 +96,18 @@ export function AdminDashboard() {
         {note && <p className="small note">{note}</p>}
       </div>
 
-      {stale.length > 0 && (
-        <div className="card admin-warning" role="alert">
+      {!ready && (
+        <>
+          <CardSkeleton rows={4} label="Beheergegevens laden…" />
+          <div className="admin-columns" style={{ marginTop: 16 }}>
+            <CardSkeleton rows={5} />
+            <CardSkeleton rows={5} />
+          </div>
+        </>
+      )}
+
+      {ready && stale.length > 0 && (
+        <div className="card admin-warning" data-reveal role="alert">
           <h2>Verouderde data</h2>
           <p className="small muted">Geen nieuwe meting sinds meer dan {STALE_MINUTES} minuten:</p>
           <ul className="admin-list">
@@ -104,7 +121,8 @@ export function AdminDashboard() {
         </div>
       )}
 
-      <div className="card">
+      {ready && <>
+      <div className="card" data-reveal>
         <div className="card-title">
           <h2>Parkings</h2>
           <span className="small muted">Klik op een speld voor de detailpagina, bv. /parking/savaan.</span>
@@ -112,7 +130,7 @@ export function AdminDashboard() {
         <ParkingMap parkings={parkings} basemap="grb" showLez={false} />
       </div>
 
-      <div className="admin-columns">
+      <div className="admin-columns" data-reveal>
         <ParkingOverview title="Parkings met bekende data" empty="Geen parkings met livedata."
           items={withData.map((p) => ({
             slug: p.slug,
@@ -131,7 +149,7 @@ export function AdminDashboard() {
           total={adminParkings.length} />
       </div>
 
-      <div className="admin-columns">
+      <div className="admin-columns" data-reveal>
         <RunsCard runs={runs} onRefresh={load} />
         <div className="card">
           <h2>Logboek</h2>
@@ -146,7 +164,8 @@ export function AdminDashboard() {
           </ul>
         </div>
       </div>
-    </>
+      </>}
+    </div>
   )
 }
 

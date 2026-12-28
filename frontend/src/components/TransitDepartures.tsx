@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import type { TransitDeparture, TransitDeparturesResult } from '../types'
+import { useReveal } from '../hooks/useReveal'
+import { ListSkeleton } from './Skeleton'
 import { textOn } from './ParkingMap'
 
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' })
@@ -18,6 +20,8 @@ export function DepartureTimes({ d }: { d: TransitDeparture }) {
 export function TransitDeparturesPanel({ stopId, stopName, onClose }: { stopId: string; stopName: string; onClose: () => void }) {
   const [data, setData] = useState<TransitDeparturesResult | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  useReveal(panelRef, [data], { y: 8, stagger: 0.04, duration: 0.35 })
 
   useEffect(() => {
     let alive = true
@@ -32,17 +36,17 @@ export function TransitDeparturesPanel({ stopId, stopName, onClose }: { stopId: 
   }, [stopId])
 
   return (
-    <div className="dep-panel">
+    <div className="dep-panel" ref={panelRef}>
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
         <strong>Volgende vertrekken · {data?.stopName ?? stopName}</strong>
         <button type="button" className="btn" onClick={onClose} aria-label="Sluiten">✕</button>
       </div>
       {error && <div className="banner">{error}</div>}
-      {!data && !error && <p className="note">Laden…</p>}
+      {!data && !error && <ListSkeleton rows={3} label="Vertrektijden laden…" />}
       {data && !data.realtimeAvailable && <p className="note">Live vertragingen zijn momenteel niet beschikbaar; dit zijn de geplande uren.</p>}
       {data && data.departures.length === 0 && <p className="note">Geen vertrekken in de komende uren.</p>}
       {data?.departures.map((d, i) => (
-        <div key={`${d.line}-${d.scheduledAt}-${i}`} className={`dep-row${d.canceled ? ' dep-cancelled' : ''}`}>
+        <div key={`${d.line}-${d.scheduledAt}-${i}`} data-reveal className={`dep-row${d.canceled ? ' dep-cancelled' : ''}`}>
           <span className={`ov-mode ov-mode-${d.mode}`} style={d.color && d.color !== 'FFFFFF' ? { background: `#${d.color}`, color: textOn(d.color) } : undefined}>{d.line}</span>
           <span className="dep-dest">{d.destination ?? ''}</span>
           <DepartureTimes d={d} />
