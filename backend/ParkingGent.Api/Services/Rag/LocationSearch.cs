@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
-using ParkingGent.Api.Services.Chatbot;
 using Pgvector.EntityFrameworkCore;
 
 namespace ParkingGent.Api.Services.Rag;
@@ -21,7 +20,7 @@ public sealed class LocationSearch(AppDbContext db, Embedder embedder, IOptions<
     /// <summary>Zoeksleutel: kleine letters, zonder accenten en leestekens, en "st" als "sint".</summary>
     public static string Key(string? text)
     {
-        var words = AssistantTools.Normalize(text ?? "", keepSpaces: true)
+        var words = SearchText.Normalize(text ?? "", keepSpaces: true)
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Select(w => w is "st" or "saint" ? "sint" : w);
         return string.Join(' ', words);

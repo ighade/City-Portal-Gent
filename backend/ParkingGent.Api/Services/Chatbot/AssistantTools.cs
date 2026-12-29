@@ -124,25 +124,32 @@ public sealed class AssistantTools(
 
     // ---------- parkings ----------
 
+    private async Task<(LocationHit? Origin, int Radius, string? UnknownPlace)> NearbyAsync(JsonObject args, CancellationToken ct)
+    {
+        var radius = Math.Clamp(Int(args, "radius_m") ?? 600, 100, 3000);
+        if (Filter(args, "near") is not { } nearText) return (null, radius, null);
+
+        var origin = (await locations.FindAsync(nearText, 1, ct)).FirstOrDefault();
+        return (origin, radius, origin is null ? nearText : null);
+    }
+
+    private static string UnknownPlaceNote(string place) =>
+        $"De plaats '{place}' staat niet in de lijst van bekende plaatsen. Vraag naar een straat, plein of zaal in Gent, of zoek zonder 'near'.";
+
     private async Task<object> ListParkings(JsonObject args, List<AssistantCard> cards, CancellationToken ct)
     {
         var kind = Filter(args, "kind");
         var onlyWithSpace = Flag(args, "only_with_space") == true;
         var query = Filter(args, "query");
-        LocationHit? origin = null;
-        var radius = Math.Clamp(Int(args, "radius_m") ?? 600, 100, 3000);
-        if (Filter(args, "near") is { } nearText)
+        var (origin, radius, unknownPlace) = await NearbyAsync(args, ct);
+        if (unknownPlace is not null)
         {
-            origin = (await locations.FindAsync(nearText, 1, ct)).FirstOrDefault();
-            if (origin is null)
+            SetCard(cards, "parkings", "Parkings", null, null);
+            return new
             {
-                SetCard(cards, "parkings", "Parkings", null, null);
-                return new
-                {
-                    count = 0,
-                    note = $"De plaats '{nearText}' staat niet in de lijst van bekende plaatsen. Vraag naar een straat, plein of zaal in Gent, of zoek zonder 'near'.",
-                };
-            }
+                count = 0,
+                note = UnknownPlaceNote(unknownPlace),
+            };
         }
 
         // Kleine modellen sturen ook varianten als "least_busy_now" of "meeste_vrij".
@@ -403,18 +410,13 @@ public sealed class AssistantTools(
         var now = DateTime.UtcNow;
 
         // "Bij Sint-Jacobs": de plaats wordt opgezocht in de lijst van straten, bezienswaardigheden en zalen.
-        LocationHit? origin = null;
-        var radius = Math.Clamp(Int(args, "radius_m") ?? 600, 100, 3000);
-        if (Filter(args, "near") is { } nearText)
-        {
-            origin = (await locations.FindAsync(nearText, 1, ct)).FirstOrDefault();
-            if (origin is null)
-                return new
-                {
-                    total_matches = 0,
-                    note = $"De plaats '{nearText}' staat niet in de lijst van bekende plaatsen. Vraag naar een straat, plein of zaal in Gent, of zoek zonder 'near'.",
-                };
-        }
+        var (origin, radius, unknownPlace) = await NearbyAsync(args, ct);
+        if (unknownPlace is not null)
+            return new
+            {
+                total_matches = 0,
+                note = UnknownPlaceNote(unknownPlace),
+            };
 
         // Zoeken op betekenis: evenementen waarvan naam, soort, tags en beschrijving dicht bij de vraag liggen.
         Dictionary<string, double>? similar = null;
@@ -785,17 +787,7 @@ public sealed class AssistantTools(
         DateOnly.TryParseExact(Text(a, key), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) ? d : null;
 
     /// <summary>Kleine letters zonder accenten en leestekens, zodat "Sint-Pietersplein" en "sint pietersplein" gelijk zijn.</summary>
-    public static string Normalize(string value, bool keepSpaces = false)
-    {
-        var sb = new System.Text.StringBuilder(value.Length);
-        foreach (var ch in value.Normalize(System.Text.NormalizationForm.FormD))
-        {
-            if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.NonSpacingMark) continue;
-            if (char.IsLetterOrDigit(ch)) sb.Append(char.ToLowerInvariant(ch));
-            else if (keepSpaces && sb.Length > 0 && sb[^1] != ' ') sb.Append(' ');
-        }
-        return sb.ToString().Trim();
-    }
+    public static string Normalize(string value, bool keepSpaces = false) => SearchText.Normalize(value, keepSpaces);
 
     // ---------- definities voor het model ----------
 

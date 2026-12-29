@@ -214,8 +214,7 @@ public sealed partial class EventTagVocabulary(AppDbContext db, Embedder embedde
         return new ResolvedTag(requested, [], "none");
     }
 
-    private static string Key(string text) => new(text.Normalize(System.Text.NormalizationForm.FormD)
-        .Where(c => char.IsLetterOrDigit(c)).Select(char.ToLowerInvariant).ToArray());
+    private static string Key(string text) => SearchText.Normalize(text);
 
     [GeneratedRegex("[^a-z0-9-]")]
     private static partial Regex SlugChars();
