@@ -31,10 +31,38 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<ChatEvent> ChatEvents => Set<ChatEvent>();
     public DbSet<Linkup> Linkups => Set<Linkup>();
+    public DbSet<PlaceLocation> Locations => Set<PlaceLocation>();
+    public DbSet<EventTagDefinition> EventTagDefinitions => Set<EventTagDefinition>();
     public DbSet<LinkupParticipant> LinkupParticipants => Set<LinkupParticipant>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        b.HasPostgresExtension("vector");
+
+        b.Entity<PlaceLocation>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(300);
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.Aliases).HasMaxLength(1000);
+            e.Property(x => x.SearchKey).HasMaxLength(1400);
+            e.Property(x => x.Source).HasMaxLength(20);
+            e.Property(x => x.SourceId).HasMaxLength(60);
+            e.Property(x => x.Embedding).HasColumnType("vector(1024)");
+            e.HasIndex(x => new { x.Source, x.SourceId }).IsUnique();
+            e.HasIndex(x => x.Embedding).HasMethod("hnsw").HasOperators("vector_cosine_ops");
+        });
+
+        b.Entity<EventTagDefinition>(e =>
+        {
+            e.HasKey(x => x.Tag);
+            e.Property(x => x.Tag).HasMaxLength(60);
+            e.Property(x => x.Group).HasMaxLength(20);
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.Embedding).HasColumnType("vector(1024)");
+            e.HasIndex(x => x.Embedding).HasMethod("hnsw").HasOperators("vector_cosine_ops");
+        });
+
         b.Entity<Parking>(e =>
         {
             e.HasIndex(p => p.Slug).IsUnique();
@@ -137,6 +165,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             e.Property(x => x.SocialSummary).HasMaxLength(200);
             e.Property(x => x.TicketPriceLabel).HasMaxLength(100);
             e.Property(x => x.Tags).HasColumnType("text[]").HasDefaultValueSql("'{}'");
+            e.Property(x => x.Embedding).HasColumnType("vector(1024)");
+            e.Property(x => x.EmbeddedHash).HasMaxLength(64);
+            e.HasIndex(x => x.Embedding).HasMethod("hnsw").HasOperators("vector_cosine_ops");
             e.HasOne(x => x.Place).WithMany(x => x.Events).HasForeignKey(x => x.PlaceId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(x => x.StartsAtUtc);
         });

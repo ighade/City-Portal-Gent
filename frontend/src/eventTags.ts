@@ -1,4 +1,4 @@
-/** Nederlandse labels voor de tags van de backend (Services/EventTags.cs). Een onbekende tag toont zichzelf. */
+/** Nederlandse labels voor de tags van de backend (Services/EventTags.cs en EventTagSeeds.cs). Een tag die het model zelf voorstelde, toont zichzelf met spaties. */
 const LABELS: Record<string, string> = {
   free: 'Gratis',
   'sold-out': 'Uitverkocht',
@@ -37,6 +37,69 @@ const LABELS: Record<string, string> = {
   'wheelchair-accessible': 'Rolstoeltoegankelijk',
   'alcohol-free': 'Alcoholvrij',
   'kid-care': 'Kinderopvang',
+  // Muziekgenres
+  techno: 'Techno',
+  tekno: 'Tekno',
+  hardstyle: 'Hardstyle',
+  bounce: 'Bounce',
+  house: 'House',
+  'drum-and-bass': 'Drum & bass',
+  trance: 'Trance',
+  electronic: 'Elektronisch',
+  'disco-funk': 'Disco & funk',
+  'hip-hop': 'Hip-hop',
+  'r-and-b': 'R&B',
+  afro: 'Afro',
+  reggae: 'Reggae',
+  latin: 'Latin',
+  jazz: 'Jazz',
+  blues: 'Blues',
+  rock: 'Rock',
+  punk: 'Punk',
+  metal: 'Metal',
+  indie: 'Indie',
+  pop: 'Pop',
+  folk: 'Folk',
+  classical: 'Klassiek',
+  opera: 'Opera',
+  'world-music': 'Wereldmuziek',
+  schlager: 'Schlager',
+  // Onderwerpen en hobby's
+  pokemon: 'Pokémon',
+  'card-games': 'Kaartspellen',
+  'video-games': 'Videogames',
+  tabletop: 'Bordspellen & rollenspel',
+  'anime-manga': 'Anime & manga',
+  comics: 'Strips',
+  collectibles: 'Verzamelen',
+  vinyl: 'Vinyl',
+  photography: 'Fotografie',
+  literature: 'Literatuur',
+  'language-exchange': 'Taaluitwisseling',
+  dance: 'Dans',
+  cooking: 'Koken',
+  beer: 'Bier',
+  wine: 'Wijn',
+  vegan: 'Vegan',
+  'family-friendly': 'Voor het gezin',
+  seniors: 'Senioren',
+  lgbtq: 'LGBTQ+',
+  students: 'Studenten',
+  religion: 'Religie',
+  politics: 'Politiek',
+  history: 'Geschiedenis',
+  architecture: 'Architectuur',
+  nature: 'Natuur',
+  cycling: 'Fietsen',
+  running: 'Lopen',
+  crafts: 'Knutselen',
+  fashion: 'Mode',
+  motors: 'Auto & motor',
 }
 
-export const tagLabel = (tag: string) => LABELS[tag] ?? tag
+export const tagLabel = (tag: string) => {
+  const known = LABELS[tag]
+  if (known) return known
+  const words = tag.replace(/-/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}

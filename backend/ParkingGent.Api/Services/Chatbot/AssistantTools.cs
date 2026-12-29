@@ -2,9 +2,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 using ParkingGent.Api.Endpoints;
+using ParkingGent.Api.Services.Rag;
+using Pgvector.EntityFrameworkCore;
 
 namespace ParkingGent.Api.Services.Chatbot;
 
@@ -43,7 +46,8 @@ public sealed record AssistantEventItem(
 
 /// <param name="FreeSpaces">Leeg zonder verse live meting.</param>
 public sealed record AssistantParkingItem(
-    string Slug, string Name, string? Address, int Capacity, int? FreeSpaces, int? OccupancyPercent, bool? Open, bool Stale);
+    string Slug, string Name, string? Address, int Capacity, int? FreeSpaces, int? OccupancyPercent, bool? Open, bool Stale,
+    int? DistanceMeters = null);
 
 /// <summary>
 /// De functies die het taalmodel mag aanroepen. Alles wat gegevens leest gebeurt hier op de server;
@@ -62,6 +66,10 @@ public sealed class AssistantTools(
     StreetParkingZones streetParking,
     GentOpenData gent,
     EventDescriptions descriptions,
+    LocationSearch locations,
+    EventTagVocabulary tagVocabulary,
+    Embedder embedder,
+    IOptions<RagOptions> rag,
     IHttpClientFactory httpFactory,
     ILogger<AssistantTools> log)
 {
@@ -121,11 +129,31 @@ public sealed class AssistantTools(
         var kind = Filter(args, "kind");
         var onlyWithSpace = Flag(args, "only_with_space") == true;
         var query = Filter(args, "query");
+        LocationHit? origin = null;
+        var radius = Math.Clamp(Int(args, "radius_m") ?? 600, 100, 3000);
+        if (Filter(args, "near") is { } nearText)
+        {
+            origin = (await locations.FindAsync(nearText, 1, ct)).FirstOrDefault();
+            if (origin is null)
+            {
+                SetCard(cards, "parkings", "Parkings", null, null);
+                return new
+                {
+                    count = 0,
+                    note = $"De plaats '{nearText}' staat niet in de lijst van bekende plaatsen. Vraag naar een straat, plein of zaal in Gent, of zoek zonder 'near'.",
+                };
+            }
+        }
+
         // Kleine modellen sturen ook varianten als "least_busy_now" of "meeste_vrij".
         var sortText = Text(args, "sort")?.ToLowerInvariant() ?? "";
         var sort = sortText.Contains("busy") || sortText.Contains("druk") ? "least_busy"
-            : sortText.Contains("free") || sortText.Contains("vrij") ? "most_free" : "name";
+            : sortText.Contains("free") || sortText.Contains("vrij") ? "most_free"
+            : sortText.Contains("name") || sortText.Contains("naam") ? "name"
+            : origin is null ? "name" : "nearest";
         var now = DateTime.UtcNow;
+        double DistanceTo(ParkingDto p) => Hotspots.DistanceMeters(origin!.Lat, origin.Lon, p.Lat, p.Lon);
+        int? DistanceFor(ParkingDto p) => origin is null ? null : (int)Math.Round(DistanceTo(p));
 
         var rows = (await db.Parkings.Include(p => p.Status).AsNoTracking().Where(p => p.IsPublic).ToListAsync(ct))
             .Select(p => p.ToDto(now))
@@ -133,6 +161,7 @@ public sealed class AssistantTools(
             .Where(p => kind is null ? p.Kind != "bicycle" : p.Kind == kind)
             .Where(p => query is null || Normalize(p.Name).Contains(Normalize(query)))
             .Where(p => !onlyWithSpace || p.Status is { Available: > 0 })
+            .Where(p => origin is null || DistanceTo(p) <= radius)
             .ToList();
 
         // Een taalmodel rekent slecht met lijsten; het minst drukke en het ruimste zijn daarom vooraf bepaald.
@@ -145,6 +174,7 @@ public sealed class AssistantTools(
         {
             "least_busy" => rows.OrderBy(p => p.Status?.Occupancy ?? short.MaxValue),
             "most_free" => rows.OrderByDescending(p => p.Status?.Available ?? -1),
+            "nearest" => rows.OrderBy(DistanceTo).ThenBy(p => p.Name),
             _ => rows.OrderBy(p => p.Kind).ThenBy(p => p.Name),
         };
 
@@ -152,16 +182,22 @@ public sealed class AssistantTools(
         {
             "least_busy" => "Minst drukke parkings",
             "most_free" => "Parkings met de meeste plaats",
+            "nearest" => $"Parkings bij {origin!.Name}",
             _ => "Parkings",
-        }, ordered.OrderBy(p => ranked.Contains(p) ? 0 : 1).Take(CardItems).Select(CardParking).ToList(), null); // verse metingen eerst, in dezelfde volgorde
+        }, (origin is null ? ordered.OrderBy(p => ranked.Contains(p) ? 0 : 1) : ordered)
+            .Take(CardItems).Select(p => CardParking(p, DistanceFor(p))).ToList(), null);
 
         return new
         {
             count = rows.Count,
-            least_busy_now = leastBusy is null ? null : Summary(leastBusy),
-            most_free_spaces_now = mostFree is null ? null : Summary(mostFree),
-            parkings = ordered.Take(40).Select(Summary),
-            note = "Een parking zonder free_spaces heeft geen live meting; dan is alleen de capaciteit bekend. 'Minst druk' is de laagste bezettingsgraad.",
+            near = origin is null ? null : new { matched = origin.Name, kind = origin.Kind, radius_m = radius },
+            least_busy_now = leastBusy is null ? null : Summary(leastBusy, DistanceFor(leastBusy)),
+            most_free_spaces_now = mostFree is null ? null : Summary(mostFree, DistanceFor(mostFree)),
+            parkings = ordered.Take(40).Select(p => Summary(p, DistanceFor(p))),
+            note = rows.Count == 0 && origin is not null
+                ? $"Geen parkings binnen {radius} m van {origin.Name} voor deze criteria; probeer een ruimere straal."
+                : "Een parking zonder free_spaces heeft geen live meting; dan is alleen de capaciteit bekend. 'Minst druk' is de laagste bezettingsgraad.",
+            distance_note = origin is null ? null : "Afstanden zijn in vogelvlucht, niet via de weg.",
         };
     }
 
@@ -290,13 +326,13 @@ public sealed class AssistantTools(
         if ((parkings?.Count ?? events?.Count ?? 0) > 0) cards.Add(new AssistantCard(type, title, events, parkings));
     }
 
-    private static AssistantParkingItem CardParking(ParkingDto p)
+    private static AssistantParkingItem CardParking(ParkingDto p, int? distanceMeters = null)
     {
         var live = p.Status is { IsStale: false };
         return new AssistantParkingItem(
             p.Slug, p.Name, p.Address, p.Capacity,
             live ? p.Status!.Available : null, live ? p.Status!.Occupancy : null,
-            p.Status?.IsOpen, p.Status?.IsStale ?? false);
+            p.Status?.IsOpen, p.Status?.IsStale ?? false, distanceMeters);
     }
 
     private static AssistantEventItem CardEvent(EventDto e) => new(
@@ -304,7 +340,7 @@ public sealed class AssistantTools(
         e.StartsAtUtc is { } s ? $"{DutchDate(StreetParkingZones.LocalTime(s))} om {StreetParkingZones.LocalTime(s):HH:mm}" : e.DayTimeLabel,
         e.Place, e.TicketPriceLabel, e.IsHappeningNow, e.Tags);
 
-    private static object Summary(ParkingDto p) => new
+    private static object Summary(ParkingDto p, int? distanceMeters = null) => new
     {
         slug = p.Slug,
         name = p.Name,
@@ -316,6 +352,7 @@ public sealed class AssistantTools(
         open = p.Status?.IsOpen,
         measurement_is_stale = p.Status?.IsStale,
         in_low_emission_zone = p.InLowEmissionZone,
+        distance_m = distanceMeters,
     };
 
     private async Task<Parking?> FindParking(string? text, CancellationToken ct)
@@ -351,14 +388,50 @@ public sealed class AssistantTools(
             .Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var place = Filter(args, "place") is { } pl ? Normalize(pl) : null;
         var kind = Filter(args, "kind") is { } k ? Normalize(k) : null;
-        var tags = (Text(args, "tags") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(t => t.ToLowerInvariant().Replace(' ', '-').Replace('_', '-')).ToArray();
+        // Gevraagde tags vertalen we naar tags die evenementen echt hebben ("hip hop" naar hip-hop, "kaartspelen" naar card-games).
+        // Wat nergens bij past, zoeken we op betekenis.
+        var requestedTags = (Text(args, "tags") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var resolvedTags = new List<ResolvedTag>();
+        foreach (var t in requestedTags) resolvedTags.Add(await tagVocabulary.ResolveRequestedAsync(t, ct));
+        var requiredTags = resolvedTags.Where(r => r.Tags.Count > 0).Select(r => r.Tags).ToList();
+        var semanticText = string.Join(' ', new[] { Filter(args, "query") }.Concat(resolvedTags.Where(r => r.Tags.Count == 0).Select(r => r.Requested)).Where(t => !string.IsNullOrWhiteSpace(t)));
         var fromDate = Date(args, "from_date");
         var toDate = Date(args, "to_date");
         var includePast = Flag(args, "include_past") == true;
         var popular = string.Equals(Text(args, "sort"), "popular", StringComparison.OrdinalIgnoreCase);
         var limit = Math.Clamp(Int(args, "limit") ?? 8, 1, 15);
         var now = DateTime.UtcNow;
+
+        // "Bij Sint-Jacobs": de plaats wordt opgezocht in de lijst van straten, bezienswaardigheden en zalen.
+        LocationHit? origin = null;
+        var radius = Math.Clamp(Int(args, "radius_m") ?? 600, 100, 3000);
+        if (Filter(args, "near") is { } nearText)
+        {
+            origin = (await locations.FindAsync(nearText, 1, ct)).FirstOrDefault();
+            if (origin is null)
+                return new
+                {
+                    total_matches = 0,
+                    note = $"De plaats '{nearText}' staat niet in de lijst van bekende plaatsen. Vraag naar een straat, plein of zaal in Gent, of zoek zonder 'near'.",
+                };
+        }
+
+        // Zoeken op betekenis: evenementen waarvan naam, soort, tags en beschrijving dicht bij de vraag liggen.
+        Dictionary<string, double>? similar = null;
+        if (semanticText.Length > 0 && await embedder.TryEmbedAsync(semanticText, ct) is { } queryVector)
+        {
+            var maxDistance = rag.Value.MaxEventDistance;
+            similar = (await db.Events.AsNoTracking().Where(e => e.Embedding != null)
+                    .Select(e => new { e.Id, Distance = e.Embedding!.CosineDistance(queryVector) })
+                    .OrderBy(x => x.Distance).Take(100).ToListAsync(ct))
+                .Where(x => x.Distance <= maxDistance).ToDictionary(x => x.Id, x => x.Distance);
+        }
+        var matchedByMeaning = 0;
+
+        int? DistanceTo(EventEntity e) =>
+            origin is not null && e.Place is { Latitude: { } la, Longitude: { } lo }
+                ? (int)Math.Round(Hotspots.DistanceMeters(origin.Lat, origin.Lon, la, lo))
+                : null;
 
         var rows = (await db.Events.Include(e => e.Place).AsNoTracking().ToListAsync(ct))
             .Select(e => (Entity: e, Dto: ToDto(e).Normalize(now)))
@@ -371,24 +444,45 @@ public sealed class AssistantTools(
                 if (toDate is not null && (local is null || local > toDate.Value.ToDateTime(TimeOnly.MinValue))) return false;
                 if (place is not null && !Normalize(x.Dto.Place ?? "").Contains(place)) return false;
                 if (kind is not null && !Normalize(x.Dto.Kind ?? "").Contains(kind)) return false;
-                if (!tags.All(x.Dto.Tags.Contains)) return false;
+                if (!requiredTags.All(any => any.Any(x.Dto.Tags.Contains))) return false;
+                if (semanticText.Length == 0) return true;
                 var haystack = Normalize($"{x.Dto.Name} {x.Dto.Place} {x.Dto.Kind} {x.Dto.SocialSummary}", keepSpaces: true);
-                return words.All(haystack.Contains);
+                if (words.Length > 0 && words.All(haystack.Contains)) return true;
+                if (similar is null || !similar.ContainsKey(x.Dto.Id)) return false;
+                matchedByMeaning++;
+                return true;
             })
             .ToList();
 
+        // Zonder coördinaten van de plaats weten we niet hoe ver het is; die evenementen tellen we apart.
+        var withoutLocation = 0;
+        if (origin is not null)
+        {
+            withoutLocation = rows.Count(x => x.Entity.Place is not null && DistanceTo(x.Entity) is null);
+            rows = rows.Where(x => DistanceTo(x.Entity) is { } d && d <= radius).ToList();
+        }
+
         var ordered = popular
             ? rows.OrderByDescending(x => (x.Dto.InterestedCount ?? 0) + (x.Dto.GoingCount ?? 0))
-            : rows.OrderBy(x => x.Dto.StartsAtUtc is null).ThenBy(x => x.Dto.StartsAtUtc);
+            : origin is not null
+                ? rows.OrderBy(x => x.Dto.StartsAtUtc is null).ThenBy(x => x.Dto.StartsAtUtc).ThenBy(x => DistanceTo(x.Entity))
+                : rows.OrderBy(x => x.Dto.StartsAtUtc is null).ThenBy(x => x.Dto.StartsAtUtc);
 
         SetCard(cards, "events", "Evenementen", null, ordered.Take(CardItems).Select(x => CardEvent(x.Dto)).ToList());
 
         return new
         {
             total_matches = rows.Count,
-            note = rows.Count == 0 ? "Geen evenementen gevonden voor deze criteria; probeer eventueel een ruimere periode." : null,
+            note = rows.Count == 0
+                ? origin is null
+                    ? "Geen evenementen gevonden voor deze criteria; probeer eventueel een ruimere periode."
+                    : $"Geen evenementen binnen {radius} m van {origin.Name} voor deze criteria; probeer een ruimere periode of straal."
+                : null,
+            near = origin is null ? null : new { matched = origin.Name, kind = origin.Kind, radius_m = radius, events_without_known_location = withoutLocation },
+            tags_understood = resolvedTags.Count == 0 ? null : resolvedTags.Select(r => new { asked = r.Requested, tags = r.Tags, via = r.Via }),
+            matched_by_meaning = matchedByMeaning == 0 ? (int?)null : matchedByMeaning,
             shown = Math.Min(limit, rows.Count),
-            events = ordered.Take(limit).Select(x => Summary(x.Dto)),
+            events = ordered.Take(limit).Select(x => Summary(x.Dto, DistanceTo(x.Entity))),
         };
     }
 
@@ -428,7 +522,7 @@ public sealed class AssistantTools(
         e.IsHappeningNow, e.StartsAtUtc, e.DayTimeLabel, e.Place?.Name,
         e.Kind, e.SocialSummary, e.InterestedCount, e.GoingCount, e.WentCount, e.TicketPriceLabel, e.Tags);
 
-    private static object Summary(EventDto e)
+    private static object Summary(EventDto e, int? distanceMeters = null)
     {
         string? when = null;
         if (e.StartsAtUtc is { } s)
@@ -449,6 +543,7 @@ public sealed class AssistantTools(
             price = e.TicketPriceLabel,
             interested = e.InterestedCount,
             going = e.GoingCount,
+            distance_m = distanceMeters,
             url = e.Url,
         };
     }
@@ -731,13 +826,15 @@ public sealed class AssistantTools(
 
         return new JsonArray(
             Tool("list_parkings",
-                "Lijst van de parkings en park-and-rides in Gent met de live bezetting. Het antwoord bevat least_busy_now (de minst drukke parking nu) en most_free_spaces_now (de meeste vrije plaatsen). Gebruik dit voor vragen als 'welke parking is het minst druk' of 'waar is nog plaats'.",
+                "Lijst van de parkings en park-and-rides in Gent met de live bezetting. Zoek met near parkings in de buurt van een plaats. Het antwoord bevat least_busy_now (de minst drukke parking nu) en most_free_spaces_now (de meeste vrije plaatsen).",
                 new JsonObject
                 {
                     ["kind"] = P("string", "Soort plek.", "garage", "park-and-ride", "bicycle"),
                     ["only_with_space"] = P("boolean", "Alleen plekken met minstens één vrije plaats."),
-                    ["query"] = P("string", "Deel van de naam."),
-                    ["sort"] = P("string", "Volgorde: least_busy (laagste bezetting eerst), most_free (meeste vrije plaatsen eerst) of name.", "least_busy", "most_free", "name"),
+                    ["query"] = P("string", "Deel van de naam van een parking, niet van de plaats waar je wilt parkeren."),
+                    ["near"] = P("string", "Plaats, straat, plein of oriëntatiepunt in Gent waar parkings in de buurt worden gezocht, bijvoorbeeld 'Korenmarkt'."),
+                    ["radius_m"] = P("integer", "Straal rond near in vogelvlucht, in meter, 100 tot 3000; standaard 600."),
+                    ["sort"] = P("string", "Volgorde: nearest (standaard bij near), least_busy, most_free of name.", "nearest", "least_busy", "most_free", "name"),
                 }),
             Tool("get_parking",
                 "Alle details van één parking: bezetting, adres, openingsuren en beschikbare tarieven.",
@@ -761,12 +858,14 @@ public sealed class AssistantTools(
                 "Zoek evenementen in Gent in de databank en geef hun namen, tijd en plaats. Gebruik dit voor elke vraag naar evenementen op een dag, in een periode, op een plek of van een soort, bijvoorbeeld 'welke evenementen zijn er op oudejaarsavond'. Voor één dag: from_date en to_date gelijk.",
                 new JsonObject
                 {
-                    ["query"] = P("string", "Zoekwoorden uit de naam, plaats of soort."),
+                    ["query"] = P("string", "Zoekwoorden of een omschrijving van waar het over gaat; ook evenementen die er qua betekenis op lijken worden gevonden, zoals 'kaartspelen' voor een Pokémon-ruilbeurs."),
                     ["from_date"] = P("string", "Vanaf deze datum, jjjj-mm-dd."),
                     ["to_date"] = P("string", "Tot en met deze datum, jjjj-mm-dd."),
                     ["place"] = P("string", "Naam van de zaal of plaats."),
+                    ["near"] = P("string", "Alleen evenementen in de buurt van deze plek: een straat, plein, bezienswaardigheid of zaal in Gent, zoals 'Sint-Jacobs' of 'Korenmarkt'. Gebruik dit voor 'bij', 'vlakbij' of 'in de buurt van'."),
+                    ["radius_m"] = P("integer", "Straal rond 'near' in meter, 100 tot 3000; standaard 600."),
                     ["kind"] = P("string", "Soort evenement, bijvoorbeeld muziek of theater."),
-                    ["tags"] = P("string", "Alleen evenementen met al deze tags, gescheiden door komma's. Mogelijk: " + string.Join(", ", EventTags.Rule.Concat(EventTags.Ai.Keys)) + ". Niet alle evenementen hebben al tags."),
+                    ["tags"] = P("string", "Alleen evenementen met al deze tags, gescheiden door komma's, bijvoorbeeld 'techno, free'. Bekende tags: " + string.Join(", ", EventTags.Listed) + ". Een andere naam of spelling ('hip hop', 'kaartspelen') wordt gekoppeld aan de dichtstbijzijnde tag. Niet alle evenementen hebben al tags."),
                     ["sort"] = P("string", "Volgorde: soon (eerstvolgende, standaard) of popular (meeste interesse).", "soon", "popular"),
                     ["limit"] = P("integer", "Hoeveel evenementen, 1 tot 15."),
                     ["include_past"] = P("boolean", "Ook voorbije evenementen."),

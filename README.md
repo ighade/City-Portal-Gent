@@ -191,20 +191,52 @@ Elk evenement krijgt tags (`free`, `music`, `outdoor`, `transit-friendly`, …; 
 - **Eigen regels** (geen model): `free` en `sold-out` uit het prijslabel, `online`, `recurring` (zelfde naam bij meerdere
   evenementen), `parking-available` (parking binnen 500 m van de plaats) en `transit-friendly` (halte binnen 250 m).
 - **Lokaal model** (Ollama, `OLLAMA_MODEL`, geen tokens): leest titel, soort, plaats, prijs en beschrijving en kiest
-  hoogstens vijf tags uit een vaste lijst (`EventTags.Ai`). Het JSON-schema laat geen andere tags toe, en wat toch
-  afwijkt, wordt weggegooid.
+  hoogstens acht tags met een letterlijk citaat uit de tekst als bewijs. Het JSON-schema laat alleen de aangeboden tags toe, en
+  wat toch afwijkt, wordt weggegooid. Het model mag ook hoogstens twee eigen tags voorstellen (zie hieronder).
 
-`EventTaggingService` draait op de achtergrond (eerst na 30 seconden, daarna elke `EventTagging:IntervalMinutes`, 10, of snel
-achter elkaar zolang er werk is) en taggt per ronde `EventTagging:BatchSize` (25) nieuwe evenementen. Een evenement zonder
-beschrijving wordt opnieuw getagd zodra die er is (de beschrijving wordt opgehaald bij het eerste bezoek van de detailpagina).
-Is Ollama niet bereikbaar, dan blijft het evenement ongetagd tot de volgende ronde. Zet `EventTagging__Enabled=false` om het uit te zetten.
+Het vocabulaire is groter dan de algemene lijst (`EventTags.Ai`): `Services/EventTagSeeds.cs` heeft muziekgenres (techno, tekno,
+bounce, hip-hop, r-and-b, afro, …; elk geeft ook `music`) en onderwerpen (pokemon, card-games, tabletop, anime-manga, …). Elke
+tag heeft een patroon (NL/FR/EN) dat in de tekst moet staan, naast het citaat, zodat een genre niet verzonnen kan zijn.
+
+### Zoeken op betekenis (RAG)
+
+Twee dingen gebruiken vectoren (pgvector in Postgres, `db/Dockerfile`; embeddings van het lokale model `OLLAMA_EMBEDDING_MODEL`,
+standaard `bge-m3`, meertalig, 1024 dimensies). Valt het embeddingmodel weg, dan werkt alles op trefwoorden zoals voorheen.
+
+- **Plaatsen** (`Services/Rag/LocationIndexer.cs`): straten, pleinen, bezienswaardigheden en zalen uit OpenStreetMap (Overpass, elke
+  `Rag:OsmRefreshDays` dagen, ongeveer 6000 plaatsen) plus de plaatsen van onze evenementen (coördinaten via dezelfde geocodering als de
+  hotspots). `search_events` heeft `near` en `radius_m`: "evenementen bij Sint-Jacobs deze week" zoekt Sint-Jacobs op (tekst en betekenis,
+  `LocationSearch`) en geeft evenementen binnen de straal, met de afstand. Evenementen van een plaats zonder coördinaten worden geteld,
+  niet verzwegen. Ook `list_parkings` gebruikt `near` en `radius_m`; zonder opgegeven straal zoekt die binnen 600 m en sorteert op afstand
+  in vogelvlucht. De vector gebruikt de plaatsnaam; alternatieve namen blijven beschikbaar voor tekstzoeken.
+- **Tags en evenementen** (`EventTagVocabulary`, `EventEmbeddings`): elke tag en elk evenement heeft een vector. De tagger krijgt per
+  evenement de algemene tags plus de `Rag:TagCandidates` (25) genres en onderwerpen die er het dichtst bij liggen, en een paar gelijkende
+  evenementen met hun tags als voorbeeld. Een door het model voorgestelde tag telt alleen met citaat en een woord van de tag erin, en wordt
+  samengevoegd met een bestaande tag als hij dezelfde betekenis heeft (alias of vector), anders als nieuwe tag bewaard. Zoeken: een gevraagde
+  tag ("hip hop", "r&b", "pokemon cards") wordt vertaald naar tags die evenementen echt hebben, en `query` vindt ook evenementen waarvan alleen
+  de beschrijving erbij past.
+
+Tags die zonder beschikbare vectoren zijn gemaakt, worden opnieuw gegenereerd zodra het embeddingmodel en het tagvocabulaire beschikbaar
+zijn. De bestaande tags blijven staan tot de eerste nieuwe ronde klaar is. Na de migratie gebeurt dit ook voor bestaande evenementen.
+Het lokale tagmodel krijgt standaard tien minuten per aanvraag (`Ollama:TimeoutSeconds`); op een CPU kan het taggen lang duren.
+
+De afstanden (`Rag:MaxLocationDistance`, `MaxEventDistance`, `MaxTagDistance`, `MaxSimilarDistance`) zijn gemeten met `bge-m3`: echte treffers
+liggen op 0,2 tot 0,5, ongerelateerde paren boven 0,57. Wissel je van embeddingmodel, meet ze dan opnieuw en zet `Ollama:EmbeddingModel` en
+de kolomgrootte (`vector(1024)`) mee.
+
+`EventTaggingService` start dagelijks om 02:00 Brusselse tijd en verwerkt per ronde `EventTagging:BatchSize` (25) evenementen,
+met vijf seconden tussen de rondes zolang er werk is. Bij de overgang naar zomertijd start hij om 03:00; bij de overgang
+naar wintertijd gebruikt hij de eerste 02:00. Is de backend uitgeschakeld op het geplande tijdstip, dan wacht hij tot de
+volgende dag. Een evenement zonder beschrijving wordt opnieuw getagd bij de volgende dagelijkse run nadat die beschikbaar is
+(de beschrijving wordt opgehaald bij het eerste bezoek van de detailpagina). Is Ollama niet bereikbaar, dan probeert de tagger
+het de volgende dag opnieuw. Zet `EventTagging__Enabled=false` om het uit te zetten.
 
 ## Ontwikkelen
 
 ```bash
 docker run -d --name pg-parkinggent-dev \
   -e POSTGRES_USER=parkinggent -e POSTGRES_PASSWORD=parkinggent -e POSTGRES_DB=parkinggent \
-  -p 5434:5432 postgres:16-alpine
+  -p 5434:5432 pgvector/pgvector:pg16
 
 cd backend/ParkingGent.Api
 ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5101 dotnet run
@@ -225,10 +257,10 @@ geen automatische identiteit meer.
 ### Tests
 
 ```bash
-cd backend && dotnet test ParkingGent.Api.Tests     # Docker moet draaien: Testcontainers start een postgres
+cd backend && dotnet test ParkingGent.Api.Tests     # Docker moet draaien: Testcontainers start een postgres met pgvector
 ```
 
-Zonder Testcontainers: zet `TEST_POSTGRES="Host=localhost;Port=5433;Username=postgres;Password=pw"` naar een
+Zonder Testcontainers (de server moet pgvector hebben, bv. `pgvector/pgvector:pg16`): zet `TEST_POSTGRES="Host=localhost;Port=5433;Username=postgres;Password=pw"` naar een
 bestaande server; elke testklasse krijgt daarin een eigen lege database. Stad Gent, OpenRouteService en de
 evenementenbron worden vervangen door vaste nepantwoorden, dus er gaat niets het internet op.
 

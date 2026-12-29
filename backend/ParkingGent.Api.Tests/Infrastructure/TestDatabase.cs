@@ -17,7 +17,7 @@ public static class TestDatabase
         var external = Environment.GetEnvironmentVariable("TEST_POSTGRES");
         if (!string.IsNullOrWhiteSpace(external)) return external;
 
-        var container = new PostgreSqlBuilder("postgres:16-alpine").Build();
+        var container = new PostgreSqlBuilder("pgvector/pgvector:pg16").Build();
         await container.StartAsync();
         return container.GetConnectionString();
     }

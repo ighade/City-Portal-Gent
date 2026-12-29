@@ -41,7 +41,9 @@ function ParkingRow({ p }: { p: AssistantParkingItem }) {
     <Link className="acard-row" to={`/parking/${encodeURIComponent(p.slug)}`}>
       <span className="acard-main">
         <span className="acard-name">{p.name}</span>
-        {p.address && <span className="acard-sub">{p.address}</span>}
+        {(p.address || p.distanceMeters != null) && (
+          <span className="acard-sub">{[p.address, p.distanceMeters != null ? `${p.distanceMeters} m in vogelvlucht` : null].filter(Boolean).join(' · ')}</span>
+        )}
         {hasLive && pct != null ? (
           <span className="acard-meter" role="img" aria-label={`${pct}% bezet`}>
             <span className={`acard-meter-fill acard-${level(pct)}`} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />

@@ -32,6 +32,10 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public StubHandler CityPage { get; } = new();
     public StubHandler Llm { get; } = new();
     public StubHandler Ollama { get; } = new();
+    /// <summary>Het embeddingmodel (zelfde Ollama-server, aparte stub); standaard een nep-model dat op woorden werkt.</summary>
+    /// <summary>Overpass (OpenStreetMap): straten, pleinen en zalen voor de plaatsenlijst.</summary>
+    public StubHandler Overpass { get; } = new();
+    public StubHandler Embeddings { get; } = new() { Responder = HashEmbedding.Respond };
     public FakeMailSender Mail { get; } = new();
 
     protected virtual string EnvironmentName => "Testing";
@@ -91,6 +95,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddHttpClient<TransitService>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Transit));
             services.AddHttpClient<LlmClient>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Llm));
             services.AddHttpClient<OllamaClient>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Ollama));
+            services.AddHttpClient<ParkingGent.Api.Services.Rag.LocationIndexer>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Overpass));
+            services.AddHttpClient<ParkingGent.Api.Services.Rag.EmbeddingClient>().ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(Embeddings));
         });
     }
 

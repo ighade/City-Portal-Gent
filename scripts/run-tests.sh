@@ -9,7 +9,7 @@ net="$name"
 trap 'docker rm -f "$name" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1 || true' EXIT
 docker network create "$net" >/dev/null
 
-docker run -d --name "$name" --network "$net" -e POSTGRES_PASSWORD=pw postgres:16-alpine >/dev/null
+docker run -d --name "$name" --network "$net" -e POSTGRES_PASSWORD=pw pgvector/pgvector:pg16 >/dev/null
 
 # De image start tijdens de init een tijdelijke server en daarna de echte: wacht op de tweede.
 until [ "$(docker logs "$name" 2>&1 | grep -c 'ready to accept connections')" -ge 2 ]; do sleep 1; done

@@ -20,6 +20,7 @@ namespace ParkingGent.Api.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.12")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("ParkingGent.Api.Domain.Measurement", b =>
@@ -254,6 +255,13 @@ namespace ParkingGent.Api.Data.Migrations
                     b.Property<DateTime?>("DescriptionFetchedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("EmbeddedHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Pgvector.Vector>("Embedding")
+                        .HasColumnType("vector(1024)");
+
                     b.Property<int?>("GoingCount")
                         .HasColumnType("integer");
 
@@ -307,6 +315,9 @@ namespace ParkingGent.Api.Data.Migrations
                     b.Property<bool>("TagsUsedDescription")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("TagsUsedEmbedding")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("TicketPriceLabel")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -321,11 +332,114 @@ namespace ParkingGent.Api.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Embedding");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Embedding"), "hnsw");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Embedding"), "vector_cosine_ops");
+
                     b.HasIndex("PlaceId");
 
                     b.HasIndex("StartsAtUtc");
 
                     b.ToTable("Events");
+                });
+
+            modelBuilder.Entity("ParkingGent.Api.Domain.EventTagDefinition", b =>
+                {
+                    b.Property<string>("Tag")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Pgvector.Vector>("Embedding")
+                        .HasColumnType("vector(1024)");
+
+                    b.Property<string>("Group")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<bool>("IsProposed")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("UseCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Tag");
+
+                    b.HasIndex("Embedding");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Embedding"), "hnsw");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Embedding"), "vector_cosine_ops");
+
+                    b.ToTable("EventTagDefinitions");
+                });
+
+            modelBuilder.Entity("ParkingGent.Api.Domain.PlaceLocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Aliases")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Pgvector.Vector>("Embedding")
+                        .HasColumnType("vector(1024)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<double>("Latitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Longitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("SearchKey")
+                        .IsRequired()
+                        .HasMaxLength(1400)
+                        .HasColumnType("character varying(1400)");
+
+                    b.Property<string>("SourceId")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Embedding");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Embedding"), "hnsw");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Embedding"), "vector_cosine_ops");
+
+                    b.HasIndex("Source", "SourceId")
+                        .IsUnique();
+
+                    b.ToTable("Locations");
                 });
 
             modelBuilder.Entity("ParkingGent.Api.Domain.EventPlaceEntity", b =>

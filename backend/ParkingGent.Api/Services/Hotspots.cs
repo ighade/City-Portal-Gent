@@ -113,6 +113,17 @@ public sealed class Hotspots(AppDbContext db, HttpClient http, IOptions<HotspotO
     }
 
     /// <summary>
+    /// Voor de achtergrondtaak: zoekt de coördinaten van plaatsen die er nog geen hebben, zonder de grenzen die
+    /// een bezoeker aan een aanvraag mag kosten. Dezelfde regels voor opnieuw proberen en dezelfde poort.
+    /// </summary>
+    public async Task GeocodePlacesAsync(IReadOnlyList<string> placeIds, int max, CancellationToken ct)
+    {
+        var o = options.Value;
+        await GeocodeAsync(placeIds, DateTime.UtcNow,
+            new HotspotOptions { MaxGeocodesPerCall = max, GeocodeBudgetSeconds = Math.Max(30, max * 3), GeocodePauseMs = o.GeocodePauseMs }, ct);
+    }
+
+    /// <summary>
     /// Zoekt de coördinaten van plaatsen die er nog geen hebben (populairste eerst, beperkt per aanvraag) en
     /// geeft alle gevraagde plaatsen terug. Eén zoekactie tegelijk in het hele proces, want Nominatim vraagt
     /// om hoogstens één aanvraag per seconde.

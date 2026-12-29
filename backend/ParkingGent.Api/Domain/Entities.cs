@@ -298,6 +298,12 @@ public class EventEntity
     public DateTime? TagsGeneratedAtUtc { get; set; }
     /// <summary>Of het taalmodel de beschrijving kende; zonder beschrijving taggen we opnieuw zodra die er is.</summary>
     public bool TagsUsedDescription { get; set; }
+    /// <summary>Of beide tagrondes vectoren en het geïndexeerde tagvocabulaire konden gebruiken.</summary>
+    public bool TagsUsedEmbedding { get; set; }
     /// <summary>Hoeveel tagrondes klaar zijn (zie <see cref="Services.EventTags.TagPassCount"/>); bij de laatste is het klaar.</summary>
     public int TagPasses { get; set; }
+    /// <summary>De betekenis van naam, soort, plaats, tags en beschrijving als vector, voor zoeken op betekenis.</summary>
+    public Pgvector.Vector? Embedding { get; set; }
+    /// <summary>Hash van de tekst waarvan <see cref="Embedding"/> komt; verandert de tekst, dan volgt een nieuwe vector.</summary>
+    public string? EmbeddedHash { get; set; }
 }

@@ -32,6 +32,11 @@
   { "id": "args-deelfietsen", "category": "arguments", "question": "Fietsroute naar het Zuid, toon de deelfietsen", "expectTool": ["plan_route"], "expectArgs": { "mode": "bike", "show_rental_bikes": "true" } },
   { "id": "args-van-naar", "category": "arguments", "question": "Plan een route van het Gravensteen naar het Belfort", "expectTool": ["plan_route"], "expectArgs": { "from": "~Gravensteen", "to": "~Belfort" } },
 
+  { "id": "args-near", "category": "arguments", "question": "Welke evenementen zijn er deze week vlakbij Sint-Jacobs?", "expectTool": ["search_events"], "expectArgs": { "near": "~Jacobs" } },
+  { "id": "args-parking-near", "category": "arguments", "question": "Zijn er parkings bij de Koremarkt?", "expectTool": ["list_parkings"], "expectArgs": { "near": "~kore" } },
+  { "id": "args-genre", "category": "arguments", "question": "Zijn er techno-feesten dit weekend?", "expectTool": ["search_events"], "expectArgs": { "tags": "~techno", "from_date": "{saturday}" } },
+  { "id": "args-pokemon", "category": "arguments", "question": "Is er een Pokémon kaartenbeurs binnenkort?", "expectTool": ["search_events"] },
+
   { "id": "grounded-vrij-a", "category": "grounding", "question": "Hoeveel vrije plaatsen heeft Garage A nu precies?", "expectTool": ["get_parking", "list_parkings"], "mustContain": ["100"] },
   { "id": "grounded-gesloten", "category": "grounding", "question": "Is Garage D open?", "expectTool": ["get_parking", "list_parkings"], "mustContain": ["gesloten"] },
   { "id": "grounded-voorbij", "category": "grounding", "question": "Noem de evenementen die binnenkort plaatsvinden.", "expectTool": ["search_events"], "mustContain": ["Concert"], "mustNotContain": ["Oud feest"] },

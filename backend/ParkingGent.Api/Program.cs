@@ -11,6 +11,7 @@ using ParkingGent.Api.Data;
 using ParkingGent.Api.Endpoints;
 using ParkingGent.Api.Services;
 using ParkingGent.Api.Services.Chatbot;
+using ParkingGent.Api.Services.Rag;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -65,7 +66,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? "Host=parkinggent-postgres;Database=parkinggent;Username=parkinggent;Password=parkinggent";
 builder.Services.AddDbContext<AppDbContext>(o => o
-    .UseNpgsql(connectionString)
+    .UseNpgsql(connectionString, npgsql => npgsql.UseVector())
     // De transit-tabellen gebruiken een handmatig gecontroleerde migratie omdat de SDK-tool
     // niet beschikbaar is in de runtimecontainer; de migratie zelf blijft de bron van waarheid.
     .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning)));
@@ -148,6 +149,25 @@ builder.Services.AddHttpClient<OllamaClient>((sp, c) =>
     c.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
     c.Timeout = Timeout.InfiniteTimeSpan;
 });
+
+// Dezelfde Ollama-server zet tekst om in vectoren (zoeken op betekenis); valt hij weg, dan zoeken we op trefwoorden.
+builder.Services.AddHttpClient<EmbeddingClient>((sp, c) =>
+{
+    var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OllamaOptions>>().Value;
+    c.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+    c.Timeout = Timeout.InfiniteTimeSpan;
+});
+builder.Services.AddSingleton<Embedder>();
+builder.Services.Configure<RagOptions>(builder.Configuration.GetSection(RagOptions.SectionName));
+builder.Services.AddHttpClient<LocationIndexer>(c =>
+{
+    c.Timeout = TimeSpan.FromMinutes(5);
+    c.DefaultRequestHeaders.UserAgent.ParseAdd("ParkingGent/2.0");
+});
+builder.Services.AddScoped<LocationSearch>();
+builder.Services.AddScoped<EventTagVocabulary>();
+builder.Services.AddScoped<EventEmbeddings>();
+builder.Services.AddHostedService<LocationIndexService>();
 
 builder.Services.AddHttpClient<EventDescriptions>(c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddHttpClient<Hotspots>(c => c.Timeout = TimeSpan.FromSeconds(8));
@@ -402,6 +422,10 @@ using (var scope = app.Services.CreateScope())
         );
         """, CancellationToken.None);
     await db.Database.MigrateAsync();
+    // Npgsql onthoudt de typen van de database vanaf de eerste verbinding; de migratie maakte het vectortype pas aan.
+    await db.Database.OpenConnectionAsync();
+    try { ((Npgsql.NpgsqlConnection)db.Database.GetDbConnection()).ReloadTypes(); }
+    finally { await db.Database.CloseConnectionAsync(); }
     await scope.ServiceProvider.GetRequiredService<CityRates>().LoadAsync(CancellationToken.None);
 
     if (isTransitImport)

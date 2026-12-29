@@ -18,7 +18,7 @@ public static partial class EventTags
     public const string ParkingAvailable = "parking-available";
     public const string TransitFriendly = "transit-friendly";
 
-    public const int MaxAiTags = 5;
+    public const int MaxAiTags = 8;
 
     /// <summary>Tagrondes per evenement: twee keer nieuwe tags zoeken, een derde keer de gevonden tags controleren.</summary>
     public const int TagPassCount = 3;
@@ -93,21 +93,50 @@ public static partial class EventTags
 
     private static string Squash(string s) => Regex.Replace(s.ToLowerInvariant(), @"\s+", " ").Trim();
 
+    /// <summary>Genres en onderwerpen uit <see cref="EventTagSeeds"/>, met hun betekenis.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Specific =
+        EventTagSeeds.All.ToDictionary(s => s.Tag, s => s.Description);
+
+    private static readonly IReadOnlyDictionary<string, Regex> SeedCorroboration =
+        EventTagSeeds.All.ToDictionary(s => s.Tag, s => Kw(s.Pattern));
+
+    /// <summary>Elke tag die een zoeker kan opvragen: eigen regels, algemene tags, genres en onderwerpen.</summary>
+    public static IEnumerable<string> Listed => Rule.Concat(Ai.Keys).Concat(Specific.Keys);
+
+    /// <summary>De tags uit het vocabulaire waarvan het patroon in <paramref name="text"/> staat; dient ook als alias bij zoeken.</summary>
+    public static IReadOnlyList<string> SeedsMatching(string text) =>
+        EventTagSeeds.All.Where(s => SeedCorroboration[s.Tag].IsMatch(text)).Select(s => s.Tag).ToList();
+
+    /// <summary>Een genre betekent ook dat er muziek is; dat hoeft het model niet apart te vinden.</summary>
+    public static IReadOnlyList<string> AddImplied(IReadOnlyList<string> tags) =>
+        tags.Any(t => EventTagSeeds.ByTag.TryGetValue(t, out var seed) && seed.Group == EventTagSeeds.Genre) && !tags.Contains("music")
+            ? [.. tags, "music"]
+            : tags;
+
     /// <summary>
-    /// Houdt een tag alleen over als hij in de lijst staat, het model een letterlijk stuk uit de tekst als bewijs gaf
-    /// en, voor de risicovolle tags, er ook een passend woord in de tekst staat.
+    /// Houdt een tag alleen over als hij in de lijst staat (of als voorgesteld vocabulaire in <paramref name="vocabulary"/>), het model
+    /// een letterlijk stuk uit de tekst als bewijs gaf en, voor de risicovolle tags, er ook een passend woord in de tekst staat.
     /// </summary>
-    public static IReadOnlyList<string> CleanAi(IEnumerable<(string? Tag, string? Evidence)> found, string text)
+    public static IReadOnlyList<string> CleanAi(
+        IEnumerable<(string? Tag, string? Evidence)> found, string text, IReadOnlyCollection<string>? vocabulary = null)
     {
         var squashed = Squash(text);
-        return found
-            .Where(f => f.Tag is not null && Ai.ContainsKey(f.Tag) && Quoted(f.Evidence, squashed) && Corroborated(f.Tag, text))
-            .Select(f => f.Tag!).Distinct().Take(MaxAiTags).ToList();
+        return AddImplied(found
+            .Where(f => f.Tag is not null && IsKnown(f.Tag, vocabulary) && Quoted(f.Evidence, squashed) && Corroborated(f.Tag, text))
+            .Select(f => f.Tag!).Distinct().Take(MaxAiTags).ToList());
     }
 
     /// <summary>Behoudt alleen de tags uit de lijst waarvoor, indien nodig, ook een passend woord in de tekst staat.</summary>
-    public static IReadOnlyList<string> KeepCorroborated(IEnumerable<string> tags, string text) =>
-        tags.Where(t => Ai.ContainsKey(t) && Corroborated(t, text)).Distinct().Take(MaxAiTags).ToList();
+    public static IReadOnlyList<string> KeepCorroborated(IEnumerable<string> tags, string text, IReadOnlyCollection<string>? vocabulary = null) =>
+        tags.Where(t => IsKnown(t, vocabulary) && Corroborated(t, text)).Distinct().Take(MaxAiTags).ToList();
+
+    public static bool IsKnown(string tag, IReadOnlyCollection<string>? vocabulary = null) =>
+        Ai.ContainsKey(tag) || Specific.ContainsKey(tag) || (vocabulary?.Contains(tag) ?? false);
+
+    /// <summary>Of de tekst een woord heeft dat bij de tag past; voor tags zonder patroon (algemene of voorgestelde) is dat altijd zo.</summary>
+    public static bool Corroborated(string tag, string text) =>
+        Corroboration.TryGetValue(tag, out var re) ? re.IsMatch(text)
+        : !SeedCorroboration.TryGetValue(tag, out var seed) || seed.IsMatch(text);
 
     private static bool Quoted(string? evidence, string squashedText)
     {
@@ -115,8 +144,6 @@ public static partial class EventTags
         return quote.Length >= 3 && squashedText.Contains(quote, StringComparison.Ordinal);
     }
 
-    private static bool Corroborated(string tag, string text) =>
-        !Corroboration.TryGetValue(tag, out var re) || re.IsMatch(text);
 
     [GeneratedRegex(@"\b(gratis|free|kosteloos|vrije toegang)\b", RegexOptions.IgnoreCase)]
     private static partial Regex FreeLabel();

@@ -621,6 +621,7 @@ export interface AssistantParkingItem {
   occupancyPercent?: number | null
   open?: boolean | null
   stale: boolean
+  distanceMeters?: number | null
 }
 
 /** Een kaartje onder het antwoord, rechtstreeks uit de gegevens van de server. */

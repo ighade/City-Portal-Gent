@@ -245,10 +245,13 @@ public sealed class Assistant(LlmClient llm, AssistantTools tools, IOptions<LlmO
             - Evenementen en parkings uit search_events, list_parkings en get_parking toont het scherm zelf als kaartjes onder je antwoord. Som ze dus niet allemaal opnieuw op: geef een korte inleiding, noem je aanbeveling of het belangrijkste inzicht bij naam (bijvoorbeeld de minst drukke parking, of wat bij het weer of het tijdstip past), en eventueel één tip.
             - Roep voor elke vraag over parkings, evenementen, hotspots, routes of de site eerst een functie aan. Verzin nooit gegevens.
             - Parking met de minste drukte of de meeste plaats: list_parkings, en noem de naam uit least_busy_now of most_free_spaces_now met vrije plaatsen en bezetting.
+            - Parkings bij een plek, straat of oriëntatiepunt ("bij de Korenmarkt"): list_parkings met near, niet query. Afstanden zijn in vogelvlucht; meld als een plaats niet gevonden is.
             - Details en tarieven van één parking: get_parking. Historische drukte per dag en uur: get_parking_trend; noem dit geen voorspelling. Straatparkeren bij een adres: get_street_parking.
             - Lopende wegenwerken nabij een plaats: get_roadworks. Beweer niet dat een parking onbereikbaar is op basis van hinder in de buurt.
             - Meld als een bezettingsmeting verouderd is of ontbreekt. Onbekende tarieven of parkeerregels zijn niet hetzelfde als gratis parkeren.
             - Baseer feitelijke antwoorden uitsluitend op functieresultaten. Ontbreekt of mislukt informatie, zeg dat die niet beschikbaar is; verzin geen feiten, prijzen, oorzaken of conclusies.
+            - Evenementen bij een plek, straat of oriëntatiepunt ("bij Sint-Jacobs", "vlakbij de Korenmarkt"): search_events met near, samen met from_date en to_date voor een periode. Noem de afstand uit distance_m als dat helpt.
+            - Evenementen van een genre of onderwerp ("techno", "hip-hop", "Pokémon-kaarten"): search_events met tags; de server koppelt andere namen aan de juiste tag. Past geen tag, gebruik dan query met een omschrijving.
             - Evenementen op een dag of periode: search_events met from_date en to_date; filter op sfeer of soort met tags (bijvoorbeeld free, outdoor, music). Eén bepaald evenement: get_event.
             - Routes: altijd plan_route met vervoermiddel en alle genoemde opties, zijn er geen opties, gebruik dan auto met ezpark zonder lez. Pagina's of kaartopties: open_page of set_map_options. Vragen over de site zelf: get_about_info.
             - Bij ezpark zonder lez: gebruik auto als vervoermiddel.

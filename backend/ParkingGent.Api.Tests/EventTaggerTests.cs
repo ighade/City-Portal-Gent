@@ -9,6 +9,18 @@ namespace ParkingGent.Api.Tests;
 /// <summary>Tags van evenementen: eigen regels, en het lokale model met een nep-Ollama.</summary>
 public class EventTaggerTests(SeededFactory factory) : IClassFixture<SeededFactory>
 {
+    [Theory]
+    [InlineData("2027-01-15T00:00:00Z", "2027-01-15T01:00:00Z")]
+    [InlineData("2027-01-15T01:00:01Z", "2027-01-16T01:00:00Z")]
+    [InlineData("2027-07-12T00:00:01Z", "2027-07-13T00:00:00Z")]
+    [InlineData("2027-03-28T00:00:00Z", "2027-03-28T01:00:00Z")]
+    [InlineData("2027-10-30T23:00:00Z", "2027-10-31T00:00:00Z")]
+    [InlineData("2027-10-31T00:30:00Z", "2027-11-01T01:00:00Z")]
+    public void Next_run_is_at_two_in_brussels_once_per_local_day(string now, string expected)
+    {
+        Assert.Equal(DateTimeOffset.Parse(expected), EventTaggingService.NextRunUtc(DateTimeOffset.Parse(now)));
+    }
+
     private static HttpResponseMessage Reply(object payload) =>
         StubHandler.Respond(HttpStatusCode.OK, new { message = new { role = "assistant", content = JsonSerializer.Serialize(payload) } });
 

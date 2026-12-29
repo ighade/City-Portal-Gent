@@ -1,6 +1,8 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    # Postgres 16 op Alpine met pgvector (zie db/Dockerfile): zoeken op betekenis voor plaatsen en evenementen.
+    build: ./db
+    image: parkinggent-postgres-vector:16
     container_name: parkinggent-postgres
     restart: unless-stopped
     env_file:
@@ -24,7 +26,7 @@ services:
     entrypoint:
       - /bin/sh
       - -c
-      - ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull ${OLLAMA_MODEL:-qwen3.5:4b}; wait
+      - ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull ${OLLAMA_MODEL:-qwen3.5:4b}; ollama pull ${OLLAMA_EMBEDDING_MODEL:-bge-m3}; wait
     environment:
       OLLAMA_KEEP_ALIVE: 30m
     volumes:
@@ -65,6 +67,7 @@ services:
       Llm__ReasoningEffort: ${LLM_REASONING_EFFORT-} # leeg bij een model dat geen redeneerniveau kent; low/medium/high bij bv. openai/gpt-oss-120b
       # Het lokale model voor de tags van evenementen.
       Ollama__BaseUrl: http://ollama:11434
+      Ollama__EmbeddingModel: ${OLLAMA_EMBEDDING_MODEL:-bge-m3} # meertalig model voor zoeken op betekenis
       Ollama__Model: ${OLLAMA_MODEL:-qwen3.5:4b} #pas hier aan voor andere modellen ook in OllamaOptions
       TransitImport__WorkDirectory: /app/transit-data
       TZ: Europe/Brussels
