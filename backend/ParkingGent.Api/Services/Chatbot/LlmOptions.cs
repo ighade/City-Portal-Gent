@@ -22,7 +22,7 @@ public sealed class LlmOptions
     public string FallbackBaseUrl { get; set; } = "https://api.groq.com/openai/v1";
 
     /// <summary>Moet functie-aanroepen ondersteunen.</summary>
-    public string FallbackModel { get; set; } = "llama-3.3-70b-versatile";
+    public string FallbackModel { get; set; } = "openai/gpt-oss-120b";
 
     public string? FallbackReasoningEffort { get; set; }
 

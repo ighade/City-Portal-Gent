@@ -166,6 +166,9 @@ functie-aanroepen (tool calling) ondersteunen. Is de limiet bereikt of de sleute
 en toont de chat dat de assistent niet beschikbaar is. Let op: vragen en functieresultaten (parkings, evenementen)
 gaan naar de aanbieder.
 
+Met `GROQ_API_KEY` schakelt de assistent bij een 429 van de hoofdaanbieder over op Groq, standaard met
+`openai/gpt-oss-120b`. Kies een ander model met `LLM_FALLBACK_MODEL`; Groq-gebruik kan kosten meebrengen.
+
 De code staat in `backend/ParkingGent.Api/Services/Chatbot/`. Het model krijgt functies (`AssistantTools`)
 om parkings, tarieven, evenementen, hotspots en de Over-pagina op te vragen, en met één functie (`plan_route`) routes te plannen (te voet, fiets, auto, OV of EZ Park, met vertrektijd en kaartopties); wie naar één evenement vraagt, komt op de pagina van dat evenement; die lopen op de server met
 dezelfde gegevens als de rest van de API. Wat het scherm moet doen (een pagina openen, een route
