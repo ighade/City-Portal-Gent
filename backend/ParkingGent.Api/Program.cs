@@ -35,7 +35,7 @@ builder.Services.Configure<LlmOptions>(builder.Configuration.GetSection(LlmOptio
 // De sleutel staat in .env onder de naam van de aanbieder.
 builder.Services.PostConfigure<LlmOptions>(o =>
 {
-    if (string.IsNullOrWhiteSpace(o.ApiKey)) o.ApiKey = builder.Configuration["GROQ_API_KEY"];
+    if (string.IsNullOrWhiteSpace(o.ApiKey)) o.ApiKey = builder.Configuration["OPENROUTER_API_KEY"];
 });
 builder.Services.Configure<OllamaOptions>(builder.Configuration.GetSection(OllamaOptions.SectionName));
 builder.Services.Configure<EventTaggingOptions>(builder.Configuration.GetSection(EventTaggingOptions.SectionName));

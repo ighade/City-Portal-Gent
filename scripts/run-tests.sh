@@ -16,5 +16,6 @@ until [ "$(docker logs "$name" 2>&1 | grep -c 'ready to accept connections')" -g
 
 docker run --rm --network "$net" \
   -e TEST_POSTGRES="Host=$name;Port=5432;Username=postgres;Password=pw" \
+  -e EVAL_LLM_API_KEY -e EVAL_RUNS -e EVAL_FILTER \
   -v "$PWD/backend":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 \
   dotnet test ParkingGent.Api.Tests/ParkingGent.Api.Tests.csproj --logger "console;verbosity=normal" "$@"

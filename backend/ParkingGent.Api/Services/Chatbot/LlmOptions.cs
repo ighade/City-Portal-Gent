@@ -2,19 +2,19 @@ namespace ParkingGent.Api.Services.Chatbot;
 
 /// <summary>
 /// Het taalmodel achter de chatbot: elke aanbieder met een OpenAI-compatibele <c>/chat/completions</c>
-/// (standaard Groq). Een andere aanbieder is alleen een andere BaseUrl, Model en ApiKey.
+/// (standaard OpenRouter). Een andere aanbieder is alleen een andere BaseUrl, Model en ApiKey.
 /// </summary>
 public sealed class LlmOptions
 {
     public const string SectionName = "Llm";
 
-    public string BaseUrl { get; set; } = "https://api.groq.com/openai/v1";
+    public string BaseUrl { get; set; } = "https://openrouter.ai/api/v1";
 
-    /// <summary>Moet functie-aanroepen (tool calling) ondersteunen.</summary>
-    public string Model { get; set; } = "openai/gpt-oss-120b";
+    /// <summary>Moet functie-aanroepen (tool calling) ondersteunen. Standaard een gratis model van OpenRouter (de ":free" hoort bij de naam).</summary>
+    public string Model { get; set; } = "nvidia/nemotron-3.5-super-vl:free";
 
     /// <summary>Hoe lang een redeneermodel (gpt-oss) nadenkt: low, medium of high. Leeg laten voor een model dat dit niet kent.</summary>
-    public string? ReasoningEffort { get; set; } = "low";
+    public string? ReasoningEffort { get; set; }
 
     public string? ApiKey { get; set; }
 

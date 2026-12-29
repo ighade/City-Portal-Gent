@@ -157,9 +157,9 @@ Voor de evenementenimport is er één extra sleutel nodig:
 ## De assistent
 
 Rechtsonder staat een chatbubbel (`frontend/src/components/Assistant.tsx`). De assistent praat met
-een taalmodel op [Groq](https://groq.com) (standaard `openai/gpt-oss-120b`, gratis abonnement met
-aanvraaglimiet). Maak een sleutel op console.groq.com en zet die als `GROQ_API_KEY` in `.env`; kies een ander
-model met `LLM_MODEL` (zie `GET https://api.groq.com/openai/v1/models`; zet `LLM_REASONING_EFFORT=` leeg bij een model
+een taalmodel op [OpenRouter](https://openrouter.ai) (standaard het gratis `nvidia/nemotron-3.5-super-vl:free`; de `:free`
+in de modelnaam zorgt dat er niets wordt gerekend, met een lagere aanvraaglimiet). Maak een sleutel op openrouter.ai/keys en zet die als
+`OPENROUTER_API_KEY` in `.env`; kies een ander model met `LLM_MODEL` (zie `GET https://openrouter.ai/api/v1/models`; zet `LLM_REASONING_EFFORT=` leeg bij een model
 zonder redeneerniveau, zoals `qwen/qwen3.8-27b`). Elke andere aanbieder met een OpenAI-compatibele API werkt ook: zet
 `LLM_BASE_URL`, `LLM_MODEL` en de sleutel (`Llm__ApiKey`). De assistent antwoordt altijd in het Nederlands. Het model moet
 functie-aanroepen (tool calling) ondersteunen. Is de limiet bereikt of de sleutel ongeldig, dan antwoordt de API 503

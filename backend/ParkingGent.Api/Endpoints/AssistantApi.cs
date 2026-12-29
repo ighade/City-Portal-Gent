@@ -13,31 +13,29 @@ public static class AssistantApi
 {
     public const string RateLimitPolicy = "assistant";
 
-    private const int MaxMessages = 20;
-    private const int MaxMessageChars = 2000;
-
     public static void MapAssistantApi(this WebApplication app)
     {
         app.MapPost("/api/assistant/chat", Chat).RequireRateLimiting(RateLimitPolicy);
     }
 
-    private static async Task<IResult> Chat(Assistant assistant, AssistantRequest request, CancellationToken ct)
+    private static async Task<IResult> Chat(Assistant assistant, AssistantRequest request, ILogger<Assistant> log, CancellationToken ct)
     {
         // Alleen gebruiker en assistent komen van het scherm; een "system"-bericht van buiten zou de regels kunnen herschrijven.
-        var history = (request.Messages ?? [])
-            .Where(m => m.Role is "user" or "assistant" && !string.IsNullOrWhiteSpace(m.Content))
-            .TakeLast(MaxMessages)
-            .Select(m => new AssistantMessage(m.Role, m.Content.Length > MaxMessageChars ? m.Content[..MaxMessageChars] : m.Content))
-            .ToList();
-        if (history.Count == 0 || history[^1].Role != "user")
+        var input = InputFilter.Check(request.Messages);
+        if (input.Verdict == InputVerdict.Invalid)
             return Results.BadRequest(new { error = "Stuur een vraag mee." });
+        if (input.Verdict == InputVerdict.Blocked)
+        {
+            log.LogWarning("Assistent-invoer geblokkeerd: {Reason}.", input.Reason);
+            return Results.Ok(new AssistantReply(InputFilter.RefusalText, [], []));
+        }
 
         try
         {
             var slug = request.ParkingSlug;
             if (slug is not null && (slug.Length is 0 or > 100 || slug.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
                 return Results.BadRequest(new { error = "Ongeldige parking." });
-            return Results.Ok(await assistant.ReplyAsync(history, slug, ct));
+            return Results.Ok(await assistant.ReplyAsync(input.Messages, slug, ct));
         }
         catch (LlmUnavailableException)
         {

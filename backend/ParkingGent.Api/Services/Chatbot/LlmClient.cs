@@ -8,7 +8,7 @@ namespace ParkingGent.Api.Services.Chatbot;
 public sealed class LlmUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// Dunne laag over <c>POST /chat/completions</c> (OpenAI-formaat, zoals Groq het spreekt). De assistent
+/// Dunne laag over <c>POST /chat/completions</c> (OpenAI-formaat, zoals OpenRouter het spreekt). De assistent
 /// werkt met berichten waarin de argumenten van een functieaanroep een object zijn; dit formaat wil er
 /// tekst van, en een <c>id</c> die het functieresultaat terugverwijst. Die vertaling gebeurt hier, in beide richtingen.
 /// </summary>
