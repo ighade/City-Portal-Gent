@@ -20,6 +20,11 @@ public class FriendUser
     public DateTime CreatedAtUtc { get; set; }
     /// <summary>Door een beheerder geschorst: aanmelden en bestaande sessies zijn geblokkeerd.</summary>
     public bool IsSuspended { get; set; }
+    /// <summary>Alleen wie dit aanzet krijgt de wekelijkse mail met evenementen.</summary>
+    public bool MailEventTips { get; set; }
+    /// <summary>Staat in de uitschrijflink van de mail, zodat uitschrijven zonder aanmelden kan.</summary>
+    public string? UnsubscribeToken { get; set; }
+    public DateTime? EventMailSentAtUtc { get; set; }
 }
 
 /// <summary>Een vriendschapsverzoek; pas na het aanvaarden is het een vriendschap (in beide richtingen).</summary>

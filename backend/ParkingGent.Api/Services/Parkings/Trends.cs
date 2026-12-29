@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ParkingGent.Api.Data;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Parkings;
 
 /// <summary>
 /// Rekent uit de bewaarde metingen het gemiddelde per weekdag en uur: "hoe druk is het hier

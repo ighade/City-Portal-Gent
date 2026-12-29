@@ -7,7 +7,7 @@ public sealed record RegisterRequest(string? Username, string? Email, string? Pa
 public sealed record LoginRequest(string? Identifier, string? Password);
 public sealed record ForgotPasswordRequest(string? Email);
 public sealed record ResetPasswordRequest(string? Token, string? Password);
-public sealed record SettingsRequest(bool? ShareLocation, bool? ShowFriendsOnMap, string? Avatar, bool? ClearAvatar);
+public sealed record SettingsRequest(bool? ShareLocation, bool? ShowFriendsOnMap, string? Avatar, bool? ClearAvatar, bool? MailEventTips);
 public sealed record LocationRequest(double Lat, double Lon);
 public sealed record FriendRequestBody(string? Username);
 public sealed record CreateGroupRequest(string? GroupName, string? GroupImageUrl, List<Guid>? InitialMemberIds);
@@ -298,7 +298,7 @@ public static class FriendsApi
     private static async Task<IResult> Settings(FriendUser me, Friends f, SettingsRequest body, CancellationToken ct)
     {
         var avatarProvided = body.Avatar is not null || body.ClearAvatar == true;
-        var error = await f.UpdateSettingsAsync(me, body.ShareLocation, body.ShowFriendsOnMap, body.Avatar, avatarProvided, ct);
+        var error = await f.UpdateSettingsAsync(me, body.ShareLocation, body.ShowFriendsOnMap, body.Avatar, avatarProvided, ct, body.MailEventTips);
         return error is null ? Results.Ok(Friends.ToMe(me)) : Results.BadRequest(new { error });
     }
 

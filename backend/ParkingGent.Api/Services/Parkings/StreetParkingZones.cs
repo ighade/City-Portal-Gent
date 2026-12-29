@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Parkings;
 
 public sealed record TariffZoneShape(string Id, string? Zone, string? Subzone, JsonElement Geometry);
 

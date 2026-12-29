@@ -414,6 +414,18 @@ function Dashboard({ me, onMe, onLogout }: { me: FriendMe; onMe: (m: FriendMe) =
               </label>
             </div>
 
+            <div className="settings-group">
+              <h3>Mail</h3>
+              <label className="toggle-label">
+                <input type="checkbox" role="switch" checked={me.mailEventTips} onChange={(e) => void setting({ mailEventTips: e.target.checked })} />
+                <span className="toggle-track" aria-hidden="true" />
+                <div>
+                  <strong>Evenemententips</strong>
+                  <p className="muted">Elke dinsdag om 11:30, afgestemd op wat je interessant vindt</p>
+                </div>
+              </label>
+            </div>
+
             {me.shareLocation && (
               <div className="info-box">
                 Je locatie wordt doorgegeven zolang deze pagina openstaat.

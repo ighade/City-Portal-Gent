@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Parkings;
 
 /// <summary>Een stadstarief met het moment waarop het veranderde en voor het laatst gecontroleerd werd (null = ingebouwde waarde).</summary>
 public sealed record CityRateEntry(string Key, RatePeriod[] Periods, DateTime? UpdatedAtUtc, DateTime? CheckedAtUtc);

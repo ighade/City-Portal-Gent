@@ -1,4 +1,4 @@
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Events;
 
 /// <summary>
 /// Een tag uit het vocabulaire met zijn betekenis en een patroon (NL/FR/EN) dat in de tekst moet staan voor het

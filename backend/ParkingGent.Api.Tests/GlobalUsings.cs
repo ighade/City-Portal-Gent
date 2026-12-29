@@ -1,5 +1,11 @@
 global using System.Net;
 global using System.Net.Http.Json;
 global using System.Text.Json;
+global using ParkingGent.Api.Services.Events;
+global using ParkingGent.Api.Services.Mailing;
+global using ParkingGent.Api.Services.Parkings;
+global using ParkingGent.Api.Services.Routing;
+global using ParkingGent.Api.Services.Social;
+global using ParkingGent.Api.Services.Transit;
 global using ParkingGent.Api.Tests.Infrastructure;
 global using Xunit;

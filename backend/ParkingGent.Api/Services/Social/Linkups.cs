@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Social;
 
 public sealed record LinkupParticipantDto(
     Guid UserId, string Username, string? Avatar, string Status, string? Mode,

@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Events;
 
 /// <summary>
 /// De tags van een evenement. Twee bronnen die elkaar nooit overlappen: <see cref="Rule"/> volgt uit onze eigen

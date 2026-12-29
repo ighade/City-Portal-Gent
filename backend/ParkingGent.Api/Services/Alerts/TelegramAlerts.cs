@@ -125,9 +125,10 @@ public sealed class TelegramAlertSink : ILogEventSink, IDisposable
 
     private string Build(string level, string source, string message, string? path, Exception? error, int suppressed, DateTimeOffset at)
     {
-        var text = new StringBuilder()
-            .AppendLine($"🚨 ParkingGent fout ({environment})")
-            .AppendLine($"Tijd: {at.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)}")
+        var text = new StringBuilder().AppendLine($"🚨 ParkingGent fout ({environment})");
+        if (AlertExplainer.Explain(source, error) is { } explanation)
+            text.AppendLine($"Probleem: {explanation.What}").AppendLine($"Oorzaak: {explanation.Why}").AppendLine();
+        text.AppendLine($"Tijd: {at.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture)}")
             .AppendLine($"Niveau: {level}")
             .AppendLine($"Bron: {source}");
         if (path is not null) text.AppendLine($"Verzoek: {path}");
@@ -136,7 +137,7 @@ public sealed class TelegramAlertSink : ILogEventSink, IDisposable
             text.AppendLine($"Exception: {inner.GetType().Name}: {inner.Message}");
         if (suppressed > 0) text.AppendLine($"({suppressed} meldingen onderdrukt sinds de vorige)");
         if (error?.StackTrace is { } stack)
-            text.AppendLine("Stack:").AppendJoin('\n', stack.Split('\n').Take(15));
+            text.AppendLine("Stack (begin):").AppendJoin('\n', stack.Split('\n').Take(5));
 
         var result = redactor.Redact(text.ToString());
         return result.Length <= 4000 ? result : result[..4000] + "…";

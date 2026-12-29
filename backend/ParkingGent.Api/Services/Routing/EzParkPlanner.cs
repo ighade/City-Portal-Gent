@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Routing;
 
 public sealed record EzParkRequest(
     double StartLat,

@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Parkings;
 
 /// <summary>Een plek uit de catalogus <c>locaties-openbare-parkings-gent</c>: waar en hoe groot.</summary>
 public sealed record CatalogueEntry(

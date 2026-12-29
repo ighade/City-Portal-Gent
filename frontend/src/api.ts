@@ -144,7 +144,7 @@ export const api = {
     forgotPassword: (email: string) => call<void>('POST', '/api/friends/forgot-password', { email }),
     resetPassword: (token: string, password: string) =>
       call<void>('POST', '/api/friends/reset-password', { token, password }),
-    settings: (b: { shareLocation?: boolean; showFriendsOnMap?: boolean; avatar?: string; clearAvatar?: boolean }) =>
+    settings: (b: { shareLocation?: boolean; showFriendsOnMap?: boolean; avatar?: string; clearAvatar?: boolean; mailEventTips?: boolean }) =>
       call<FriendMe>('PUT', '/api/friends/me', b),
     location: (lat: number, lon: number) => call<void>('POST', '/api/friends/location', { lat, lon }),
     overview: () => call<FriendsOverview>('GET', '/api/friends/overview'),

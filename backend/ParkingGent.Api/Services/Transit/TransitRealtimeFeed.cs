@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Transit;
 
 /// <summary>Vertragingen voor één rit: per halte, plus een tijdlijn om de vertraging door te trekken naar haltes zonder eigen update.</summary>
 public sealed class TripRealtime

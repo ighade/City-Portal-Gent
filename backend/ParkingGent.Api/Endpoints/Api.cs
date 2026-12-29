@@ -320,7 +320,7 @@ public static class Api
     /// het vinkje zonder gevolg, in plaats van een foutmelding te tonen voor iets bijkomstigs.
     /// </summary>
     private static async Task<IResult> LowEmissionZone(
-        Services.LowEmissionZone zone, CancellationToken ct)
+        LowEmissionZone zone, CancellationToken ct)
     {
         var shapes = await zone.GetAsync(ct);
         var features = shapes.Select(g => new

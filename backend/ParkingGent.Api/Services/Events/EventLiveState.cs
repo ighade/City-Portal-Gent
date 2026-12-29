@@ -1,4 +1,4 @@
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Events;
 
 /// <summary>
 /// "Voorbij" en "nu bezig" worden bij het importeren bewaard en blijven daarna ongewijzigd staan. Een

@@ -1,4 +1,4 @@
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Transit;
 
 public sealed class TransitWarmupService(
     IServiceScopeFactory scopes,

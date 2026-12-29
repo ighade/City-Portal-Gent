@@ -771,7 +771,7 @@ public class PasswordResetTests(FriendsFactory factory) : IClassFixture<FriendsF
 
 public class ResetLinkTests
 {
-    private static readonly ParkingGent.Api.Services.MailOptions Options = new()
+    private static readonly MailOptions Options = new()
     {
         ResetUrl = "https://parking.gent/reset-password",
         AllowedOrigins = ["https://test.parking.gent"],

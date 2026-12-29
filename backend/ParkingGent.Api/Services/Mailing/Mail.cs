@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Mail;
 using Microsoft.Extensions.Options;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Mailing;
 
 /// <summary>SMTP-instellingen. Zonder <see cref="Host"/> worden er geen mails verstuurd.</summary>
 public sealed class MailOptions
@@ -45,12 +45,12 @@ public sealed class MailOptions
 
 public interface IMailSender
 {
-    Task SendAsync(string to, string subject, string htmlBody, string textBody, CancellationToken ct);
+    Task SendAsync(string to, string subject, string htmlBody, string textBody, CancellationToken ct, string? unsubscribeUrl = null);
 }
 
 public sealed class SmtpMailSender(IOptions<MailOptions> options, ILogger<SmtpMailSender> log) : IMailSender
 {
-    public async Task SendAsync(string to, string subject, string htmlBody, string textBody, CancellationToken ct)
+    public async Task SendAsync(string to, string subject, string htmlBody, string textBody, CancellationToken ct, string? unsubscribeUrl = null)
     {
         var o = options.Value;
         if (string.IsNullOrWhiteSpace(o.Host))
@@ -61,6 +61,12 @@ public sealed class SmtpMailSender(IOptions<MailOptions> options, ILogger<SmtpMa
 
         using var message = new MailMessage { From = new MailAddress(o.From, o.FromName), Subject = subject };
         message.To.Add(to);
+        if (unsubscribeUrl is not null)
+        {
+            // Zo tonen mailclients zelf een uitschrijfknop.
+            message.Headers.Add("List-Unsubscribe", $"<{unsubscribeUrl}>");
+            message.Headers.Add("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+        }
         message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(textBody, null, "text/plain"));
         message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(htmlBody, null, "text/html"));
 

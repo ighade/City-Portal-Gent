@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Parkings;
 
 /// <summary>
 /// Haalt de twee lijsten van de stad op, legt ze over elkaar en zet het resultaat in de databank.

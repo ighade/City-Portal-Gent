@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Parkings;
 
 /// <summary>
 /// Houdt de lage-emissiezone bij de hand.

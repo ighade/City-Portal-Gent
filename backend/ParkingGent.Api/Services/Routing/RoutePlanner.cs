@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Routing;
 
 public sealed record RoutePlanRequest(
     double StartLat,

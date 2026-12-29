@@ -8,7 +8,7 @@ using ParkingGent.Api.Services.Chatbot;
 using ParkingGent.Api.Services.Rag;
 using Pgvector.EntityFrameworkCore;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Events;
 
 public sealed class EventTaggingOptions
 {

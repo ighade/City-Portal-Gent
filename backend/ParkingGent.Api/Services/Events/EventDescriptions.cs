@@ -2,7 +2,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Events;
 
 /// <summary>Haalt de beschrijving van één evenement op bij Social Fetch (1 credit per oproep).</summary>
 public sealed class EventDescriptions(HttpClient http, IOptions<SocialfetchOptions> options, ILogger<EventDescriptions> log)

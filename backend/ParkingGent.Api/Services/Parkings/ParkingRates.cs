@@ -1,4 +1,4 @@
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Parkings;
 
 /// <summary>Eén tijdvenster van een garagetarief; <see cref="IsMaximum"/> is "Max. € X / uur".</summary>
 public sealed record RatePeriod(string Key, string Label, decimal HourlyEur, bool IsMaximum, decimal? DayMaxEur, string? Extra);

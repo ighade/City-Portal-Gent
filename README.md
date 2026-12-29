@@ -83,7 +83,7 @@ Wat er **niet** is, en waarom dat zo blijft:
 
 ## Waar de twee lijsten elkaar tegenspreken
 
-Dit is het echte werk in `Services/ParkingSync.cs`, en het is de reden dat de koppeling niet op
+Dit is het echte werk in `Services/Parkings/ParkingSync.cs`, en het is de reden dat de koppeling niet op
 afstand alleen gebeurt:
 
 - **Andere namen.** "Dok Noord" ↔ "Dok noord", "Het Getouw" ↔ "Getouw", "Gent Sint-Pieters" ↔
@@ -184,7 +184,7 @@ begrenzing van 12 vragen per minuut per IP-adres.
 
 ### Tags van evenementen
 
-Elk evenement krijgt tags (`free`, `music`, `outdoor`, `transit-friendly`, …; zie `Services/EventTags.cs`). Ze staan in
+Elk evenement krijgt tags (`free`, `music`, `outdoor`, `transit-friendly`, …; zie `Services/Events/EventTags.cs`). Ze staan in
 `Events.Tags`, komen mee in `GET /api/events` en de evenementdetails, en de assistent kan erop filteren
 (`search_events` met `tags`). Er zijn twee bronnen:
 
@@ -194,7 +194,7 @@ Elk evenement krijgt tags (`free`, `music`, `outdoor`, `transit-friendly`, …; 
   hoogstens acht tags met een letterlijk citaat uit de tekst als bewijs. Het JSON-schema laat alleen de aangeboden tags toe, en
   wat toch afwijkt, wordt weggegooid. Het model mag ook hoogstens twee eigen tags voorstellen (zie hieronder).
 
-Het vocabulaire is groter dan de algemene lijst (`EventTags.Ai`): `Services/EventTagSeeds.cs` heeft muziekgenres (techno, tekno,
+Het vocabulaire is groter dan de algemene lijst (`EventTags.Ai`): `Services/Events/EventTagSeeds.cs` heeft muziekgenres (techno, tekno,
 bounce, hip-hop, r-and-b, afro, …; elk geeft ook `music`) en onderwerpen (pokemon, card-games, tabletop, anime-manga, …). Elke
 tag heeft een patroon (NL/FR/EN) dat in de tekst moet staan, naast het citaat, zodat een genre niet verzonnen kan zijn.
 
@@ -272,6 +272,17 @@ EVAL_FILTER=rag EVAL_RUNS=1 ./scripts/run-tests.sh --filter Category=Eval
 De RAG-evaluaties controleren de gekozen functie en argumenten; de gewone locatie- en tagtests controleren ook de zoekresultaten.
 De nieuwe categorieën `rag_location` en `rag_tags` hebben nog geen baseline of slaagdrempel; bekijk hun individuele resultaten.
 Resultaten van modelevaluaties staan in `backend/ParkingGent.Api.Tests/Evals/results/`.
+
+## Evenemententips per mail
+
+Wie bij Vrienden, onder Instellingen, **Evenemententips** aanzet, krijgt elke dinsdag om 11:30
+(Belgische tijd) een mail met tot 6 evenementen van de komende 14 dagen. De volgorde komt van de tags
+van de evenementen waarbij je op "Geïnteresseerd" klikte: een genre of onderwerp (zoals trance) gaat
+voor een algemene tag (zoals music). Elke mail heeft een uitschrijflink.
+
+De mail gebruikt dezelfde `PARKINGGENT_MAIL_*`-instellingen als wachtwoord herstellen. De links in de
+mail volgen het domein van `PARKINGGENT_RESET_URL`. Staat de server om 11:30 uit, dan wordt de mail
+tot 12:30 ingehaald.
 
 ## Foutmeldingen op Telegram
 

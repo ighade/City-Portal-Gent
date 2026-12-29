@@ -126,7 +126,7 @@ public sealed class FakeMailSender : IMailSender
 {
     public System.Collections.Concurrent.ConcurrentQueue<(string To, string Subject, string Text)> Sent { get; } = new();
 
-    public Task SendAsync(string to, string subject, string htmlBody, string textBody, CancellationToken ct)
+    public Task SendAsync(string to, string subject, string htmlBody, string textBody, CancellationToken ct, string? unsubscribeUrl = null)
     {
         Sent.Enqueue((to, subject, textBody));
         return Task.CompletedTask;

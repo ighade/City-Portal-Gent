@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Social;
 
 public sealed record ChatMessageDto(Guid Id, Guid ConversationId, Guid SentByUserId, string SenderUsername, string Content, DateTime SentAtUtc);
 public sealed record DirectChatFriendDto(string Username, string? Avatar);

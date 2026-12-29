@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Parkings;
 
 /// <summary>Waar één gemeten fietsenstalling ligt, en waarom we dat denken.</summary>
 public sealed class BicycleLocation

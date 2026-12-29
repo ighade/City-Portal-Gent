@@ -2,7 +2,7 @@ using System.IO.Compression;
 using Hangfire;
 using Microsoft.Extensions.Options;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Transit;
 
 public sealed class TransitImportJob(
     IHttpClientFactory clients,

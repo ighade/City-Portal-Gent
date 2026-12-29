@@ -1,4 +1,4 @@
-/** Nederlandse labels voor de tags van de backend (Services/EventTags.cs en EventTagSeeds.cs). Een tag die het model zelf voorstelde, toont zichzelf met spaties. */
+/** Nederlandse labels voor de tags van de backend (Services/Events/EventTags.cs en EventTagSeeds.cs). Een tag die het model zelf voorstelde, toont zichzelf met spaties. */
 const LABELS: Record<string, string> = {
   free: 'Gratis',
   'sold-out': 'Uitverkocht',

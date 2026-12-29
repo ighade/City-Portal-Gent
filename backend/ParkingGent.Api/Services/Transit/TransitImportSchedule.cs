@@ -1,7 +1,7 @@
 using Hangfire;
 using Hangfire.Storage;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Transit;
 
 public static class TransitImportSchedule
 {

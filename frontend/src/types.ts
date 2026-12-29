@@ -412,6 +412,7 @@ export interface FriendMe {
   avatar?: string | null
   shareLocation: boolean
   showFriendsOnMap: boolean
+  mailEventTips: boolean
 }
 
 export interface FriendSessionInfo {

@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ParkingGent.Api.Data;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Transit;
 
 public sealed record TransitDepartureDto(
     string Line,

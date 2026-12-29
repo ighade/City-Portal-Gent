@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Parkings;
 
 /// <summary>
 /// Leest eenmalig de reeksen in die de stad zelf bewaart, zodat de trendgrafieken meteen iets

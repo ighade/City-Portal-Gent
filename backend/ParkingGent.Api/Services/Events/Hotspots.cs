@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Events;
 
 public sealed record HotspotEventDto(string Id, string Name, int Interest, DateTime? StartsAtUtc, bool IsHappeningNow);
 

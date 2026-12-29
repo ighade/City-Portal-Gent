@@ -27,7 +27,7 @@ public enum ParkingKind
 /// <para>
 /// De namen in de twee bronnen lopen uiteen ("Dok noord" ↔ "Dok Noord", "Getouw" ↔ "Het
 /// Getouw", "B-Park Gent Sint-Pieters" ↔ "Gent Sint-Pieters"), dus wordt er gekoppeld op
-/// afstand én genormaliseerde naam — zie <c>Services/ParkingSync.cs</c>.
+/// afstand én genormaliseerde naam — zie <c>Services/Parkings/ParkingSync.cs</c>.
 /// </para>
 /// </summary>
 public class Parking
@@ -292,7 +292,7 @@ public class EventEntity
     public string? Description { get; set; }
     public DateTime? DescriptionFetchedAtUtc { get; set; }
     public DateTime ImportedAtUtc { get; set; }
-    /// <summary>Tags uit <see cref="Services.EventTags"/>: een deel uit onze eigen gegevens, een deel door het lokale taalmodel uit de tekst.</summary>
+    /// <summary>Tags uit <see cref="Services.Events.EventTags"/>: een deel uit onze eigen gegevens, een deel door het lokale taalmodel uit de tekst.</summary>
     public string[] Tags { get; set; } = [];
     /// <summary>Wanneer het taalmodel dit evenement taggde; null zolang dat nog moet gebeuren.</summary>
     public DateTime? TagsGeneratedAtUtc { get; set; }
@@ -300,7 +300,7 @@ public class EventEntity
     public bool TagsUsedDescription { get; set; }
     /// <summary>Of beide tagrondes vectoren en het geïndexeerde tagvocabulaire konden gebruiken.</summary>
     public bool TagsUsedEmbedding { get; set; }
-    /// <summary>Hoeveel tagrondes klaar zijn (zie <see cref="Services.EventTags.TagPassCount"/>); bij de laatste is het klaar.</summary>
+    /// <summary>Hoeveel tagrondes klaar zijn (zie <see cref="Services.Events.EventTags.TagPassCount"/>); bij de laatste is het klaar.</summary>
     public int TagPasses { get; set; }
     /// <summary>De betekenis van naam, soort, plaats, tags en beschrijving als vector, voor zoeken op betekenis.</summary>
     public Pgvector.Vector? Embedding { get; set; }

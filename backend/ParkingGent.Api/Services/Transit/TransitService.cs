@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Transit;
 
 public sealed record TransitRouteRequest(double StartLat, double StartLon, double EndLat, double EndLon, int DepartInMinutes = 0);
 

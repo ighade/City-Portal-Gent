@@ -7,9 +7,9 @@ using Microsoft.Extensions.Options;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 
-namespace ParkingGent.Api.Services;
+namespace ParkingGent.Api.Services.Social;
 
-public sealed record MeDto(Guid Id, string Username, string Email, string? Avatar, bool ShareLocation, bool ShowFriendsOnMap);
+public sealed record MeDto(Guid Id, string Username, string Email, string? Avatar, bool ShareLocation, bool ShowFriendsOnMap, bool MailEventTips);
 
 public sealed record FriendDto(
     Guid Id, string Username, string? Avatar, double? Lat, double? Lon,
@@ -62,7 +62,7 @@ public sealed partial class Friends(AppDbContext db, LoginThrottle throttle, IMa
     [GeneratedRegex(@"^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$")]
     private static partial Regex AvatarRx();
 
-    public static MeDto ToMe(FriendUser u) => new(u.Id, u.Username, u.Email, u.AvatarDataUrl, u.ShareLocation, u.ShowFriendsOnMap);
+    public static MeDto ToMe(FriendUser u) => new(u.Id, u.Username, u.Email, u.AvatarDataUrl, u.ShareLocation, u.ShowFriendsOnMap, u.MailEventTips);
 
     // ---------- accounts ----------
 
@@ -222,7 +222,7 @@ public sealed partial class Friends(AppDbContext db, LoginThrottle throttle, IMa
     }
 
     public async Task<string?> UpdateSettingsAsync(
-        FriendUser user, bool? shareLocation, bool? showFriendsOnMap, string? avatar, bool avatarProvided, CancellationToken ct)
+        FriendUser user, bool? shareLocation, bool? showFriendsOnMap, string? avatar, bool avatarProvided, CancellationToken ct, bool? mailEventTips = null)
     {
         if (avatarProvided)
         {
@@ -241,6 +241,11 @@ public sealed partial class Friends(AppDbContext db, LoginThrottle throttle, IMa
             }
         }
         if (showFriendsOnMap is { } show) user.ShowFriendsOnMap = show;
+        if (mailEventTips is { } tips)
+        {
+            user.MailEventTips = tips;
+            if (tips) user.UnsubscribeToken ??= EventDigest.NewToken();
+        }
         db.FriendUsers.Update(user);
         await db.SaveChangesAsync(ct);
         return null;

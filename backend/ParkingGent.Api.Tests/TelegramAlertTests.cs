@@ -47,6 +47,27 @@ public sealed class TelegramAlertTests
     }
 
     [Fact]
+    public void Explains_the_problem_in_plain_language_before_the_stack()
+    {
+        var sent = Capture((log, _) =>
+        {
+            var ours = log.ForContext("SourceContext", "ParkingGent.Api.Services.Test");
+            ours.Warning(new HttpRequestException("x", null, HttpStatusCode.Unauthorized), "Route mislukt");
+            ours.Warning(new HttpRequestException("y", new System.Net.Sockets.SocketException(
+                (int)System.Net.Sockets.SocketError.ConnectionRefused)), "Ollama mislukt");
+            log.ForContext("SourceContext", TelegramAlertSink.ClientSource).Error("Fout in de browser");
+            ours.Warning(new Npgsql.PostgresException("terminating connection due to administrator command", "FATAL", "FATAL", "57P01"), "Server stoppen");
+        });
+
+        Assert.Equal(4, sent.Count);
+        Assert.Contains("Postgres werd afgesloten", sent[3]);
+        Assert.Contains("Probleem: Een externe dienst weigerde ons (HTTP 401)", sent[0]);
+        Assert.Contains("Oorzaak: De API-sleutel", sent[0]);
+        Assert.Contains("weigert de verbinding", sent[1]);
+        Assert.Contains("Probleem: Een bezoeker kreeg een fout in de browser", sent[2]);
+    }
+
+    [Fact]
     public void Repeats_are_held_back_and_counted()
     {
         var sent = Capture((log, clock) =>
