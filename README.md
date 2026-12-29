@@ -262,7 +262,36 @@ cd backend && dotnet test ParkingGent.Api.Tests     # Docker moet draaien: Testc
 
 Zonder Testcontainers (de server moet pgvector hebben, bv. `pgvector/pgvector:pg16`): zet `TEST_POSTGRES="Host=localhost;Port=5433;Username=postgres;Password=pw"` naar een
 bestaande server; elke testklasse krijgt daarin een eigen lege database. Stad Gent, OpenRouteService en de
-evenementenbron worden vervangen door vaste nepantwoorden, dus er gaat niets het internet op.
+evenementenbron worden vervangen door vaste nepantwoorden. De optionele modelevaluaties sturen wel aanvragen naar de
+ingestelde taalmodelprovider en kunnen tokens kosten. Zet `EVAL_LLM_API_KEY` in de omgeving en draai bijvoorbeeld:
+
+```bash
+EVAL_FILTER=rag EVAL_RUNS=1 ./scripts/run-tests.sh --filter Category=Eval
+```
+
+De RAG-evaluaties controleren de gekozen functie en argumenten; de gewone locatie- en tagtests controleren ook de zoekresultaten.
+De nieuwe categorieën `rag_location` en `rag_tags` hebben nog geen baseline of slaagdrempel; bekijk hun individuele resultaten.
+Resultaten van modelevaluaties staan in `backend/ParkingGent.Api.Tests/Evals/results/`.
+
+## Foutmeldingen op Telegram
+
+1. Maak een bot bij [@BotFather](https://t.me/BotFather) en stuur die bot zelf een bericht.
+2. Lees je chat-id af op `https://api.telegram.org/bot<token>/getUpdates` (`message.chat.id`).
+3. Zet `TELEGRAM_BOT_TOKEN` en `TELEGRAM_CHAT_ID` in `.env` en draai `docker compose up -d --build`.
+
+Zonder die twee waarden staat alles uit. Wat je dan krijgt:
+
+- **Backend:** elke `Error`/`Fatal`, waarschuwingen uit eigen code of Hangfire die een exception hebben, en een crash bij
+  het opstarten. Waarschuwingen zonder exception worden niet verstuurd.
+- **Browser:** onverwachte fouten in de webfrontend, via `POST /api/client-errors`. Iedereen kan dat eindpunt aanroepen,
+  dus behandel zo'n melding als onbevestigd. De Expo-app meldt niets.
+- **Tests:** de service `startup-tests` draait bij elke `docker compose up` alle tests en meldt alleen fouten en overgeslagen
+  tests. De modelevaluaties worden daar altijd overgeslagen (geen API-sleutel), dus dat bericht komt na elke run.
+  Een herstart van de server zelf draait de tests niet opnieuw. Log: `docker compose logs startup-tests`.
+
+Dezelfde fout komt hoogstens eens per kwartier, met maximaal 20 serverfouten en 5 browserfouten per uur. Bekende
+sleutels, wachtwoorden, e-mailadressen en coördinaten worden uit de tekst gehaald. Ligt de server zelf plat, dan kan hij
+niets melden; gebruik daarvoor een externe controle op `/api/health`.
 
 ## Eindpunten
 

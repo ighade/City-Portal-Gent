@@ -10,16 +10,28 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Endpoints;
 using ParkingGent.Api.Services;
+using ParkingGent.Api.Services.Alerts;
 using ParkingGent.Api.Services.Chatbot;
 using ParkingGent.Api.Services.Rag;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Host.UseSerilog((context, configuration) => configuration
-    .ReadFrom.Configuration(context.Configuration)
-    .Enrich.FromLogContext()
-    .WriteTo.Console());
+var telegram = TelegramAlertSink.Create(builder.Configuration, builder.Environment.EnvironmentName);
+if (telegram is not null)
+    AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+    {
+        if (e.ExceptionObject is Exception error) telegram.SendCrash(error);
+    };
+
+builder.Host.UseSerilog((context, configuration) =>
+{
+    configuration
+        .ReadFrom.Configuration(context.Configuration)
+        .Enrich.FromLogContext()
+        .WriteTo.Console();
+    if (telegram is not null) configuration.WriteTo.Sink(telegram);
+});
 
 builder.Services.Configure<GentOptions>(builder.Configuration.GetSection(GentOptions.SectionName));
 builder.Services.Configure<AuthOptions>(builder.Configuration.GetSection(AuthOptions.SectionName));
@@ -237,6 +249,15 @@ builder.Services.AddRateLimiter(o =>
                 PermitLimit = 12,
                 QueueLimit = 0,
             }));
+    o.AddPolicy(ClientErrorApi.RateLimitPolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "onbekend",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                Window = TimeSpan.FromMinutes(1),
+                PermitLimit = 5,
+                QueueLimit = 0,
+            }));
 });
 
 // Antwoordcache. De gegevens veranderen om de vijf minuten; een bezoeker hoeft de databank dus
@@ -285,7 +306,8 @@ var app = builder.Build();
 app.UseForwardedHeaders();
 app.UseCors();
 app.UseAuthentication();
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(o => o.EnrichDiagnosticContext = (diagnostics, context) =>
+    diagnostics.Set("RequestId", context.TraceIdentifier));
 app.UseRateLimiter();
 app.UseOutputCache();
 
@@ -468,5 +490,6 @@ app.MapGet("/api/health/source", async (GentOpenData gent, CancellationToken ct)
 app.MapApi();
 app.MapFriendsApi();
 app.MapAssistantApi();
+app.MapClientErrorApi();
 
 app.Run();

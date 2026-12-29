@@ -94,12 +94,12 @@ public class AdminUsersTests(AdminFactory factory) : IClassFixture<AdminFactory>
         Assert.Equal(JsonValueKind.Array, (await response.JsonAsync()).ValueKind);
     }
 
-    private static string CityPageHtml(string savaanWeekday)
+    private static string CityPageHtml(string pietersWeekday)
     {
         string Row(string name, string weekday = "Max. € 2 / uur€ 20 / 24 uur") =>
             $"<tr><th>{name}</th><td>{weekday}</td><td>€ 2 / uur</td><td>€ 1,5 / uur</td><td>€ 2 / uur5 uur en langer: € 9</td></tr>";
-        var rows = string.Concat(new[] { "Ramen", "Reep", "Sint-Michiels", "Vrijdagmarkt", "Tolhuis", "Sint-Pietersplein", "Het Getouw", "Ledeberg", "The Loop B &amp; C", "The Loop D" }.Select(n => Row(n)))
-            + Row("Savaan", savaanWeekday);
+        var rows = string.Concat(new[] { "Ramen", "Reep", "Sint-Michiels", "Vrijdagmarkt", "Tolhuis", "Savaan", "Het Getouw", "Ledeberg", "The Loop B &amp; C", "The Loop D" }.Select(n => Row(n)))
+            + Row("Sint-Pietersplein", pietersWeekday);
         return $"<table><caption>Tarieven per uur sinds april 2026</caption><tr><th>Parking</th><th>ma</th><th>za</th><th>zo</th><th>nacht</th></tr>{rows}</table>";
     }
 
@@ -112,10 +112,11 @@ public class AdminUsersTests(AdminFactory factory) : IClassFixture<AdminFactory>
         var first = await (await client.SendAsync(Admin(HttpMethod.Post, "/api/admin/city-rates/sync"))).JsonAsync();
         Assert.Equal(12, first.GetProperty("parsed").GetInt32());
         var rows = await (await client.SendAsync(Admin(HttpMethod.Get, "/api/admin/parkings"))).JsonAsync();
-        var savaan = Assert.Single(rows.EnumerateArray(), p => p.GetProperty("slug").GetString()!.Contains("savaan"));
-        Assert.Equal(3m, savaan.GetProperty("cityRate").GetProperty("periods")[0].GetProperty("hourlyEur").GetDecimal());
-        Assert.True(savaan.TryGetProperty("cityRateUpdatedAtUtc", out _));
-        Assert.True(savaan.TryGetProperty("cityRateCheckedAtUtc", out _));
+        var pieters = Assert.Single(rows.EnumerateArray(), p => p.GetProperty("slug").GetString()!.Contains("sint-pietersplein"));
+        // cityRate is het tarief van dit moment, dus welke periode dat is hangt van de dag en het uur af.
+        Assert.Equal(3m, pieters.GetProperty("cityRate").GetProperty("periods")[0].GetProperty("hourlyEur").GetDecimal());
+        Assert.True(pieters.TryGetProperty("cityRateUpdatedAtUtc", out _));
+        Assert.True(pieters.TryGetProperty("cityRateCheckedAtUtc", out _));
 
         factory.CityPage.Responder = _ => StubHandler.Respond(HttpStatusCode.OK, CityPageHtml("Max. € 4 / uur€ 31 / 24 uur"));
         var second = await (await client.SendAsync(Admin(HttpMethod.Post, "/api/admin/city-rates/sync"))).JsonAsync();

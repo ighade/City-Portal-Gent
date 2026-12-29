@@ -1,0 +1,4 @@
+**/bin/
+**/obj/
+**/*.user
+ParkingGent.Api/seed/delijn-gtfs*

@@ -37,6 +37,18 @@
   { "id": "args-genre", "category": "arguments", "question": "Zijn er techno-feesten dit weekend?", "expectTool": ["search_events"], "expectArgs": { "tags": "~techno", "from_date": "{saturday}" } },
   { "id": "args-pokemon", "category": "arguments", "question": "Is er een Pokémon kaartenbeurs binnenkort?", "expectTool": ["search_events"] },
 
+  { "id": "rag-location-events-tomorrow", "category": "rag_location", "question": "Welke evenementen zijn er morgen bij Sint-Jacobs?", "expectTool": ["search_events"], "expectArgs": { "near": "~jacob", "from_date": "{tomorrow}", "to_date": "{tomorrow}" }, "expectMissingArgs": ["query", "place"] },
+  { "id": "rag-location-events-radius", "category": "rag_location", "question": "Zoek evenementen binnen 300 meter van de Korenmarkt.", "expectTool": ["search_events"], "expectArgs": { "near": "~korenmarkt", "radius_m": "300" }, "expectMissingArgs": ["query", "place"] },
+  { "id": "rag-location-events-venue", "category": "rag_location", "question": "Wat is er dit weekend te doen in de buurt van de Vooruit?", "expectTool": ["search_events"], "expectArgs": { "near": "~vooruit", "from_date": "{saturday}", "to_date": "{sunday}" }, "expectMissingArgs": ["query", "place"] },
+  { "id": "rag-location-parking-typo", "category": "rag_location", "question": "Any parkings near koremarkt?", "expectTool": ["list_parkings"], "expectArgs": { "near": "~kore" }, "expectMissingArgs": ["query"] },
+  { "id": "rag-location-parking-radius", "category": "rag_location", "question": "Welke parkings liggen binnen 500 meter van de Vrijdagmarkt?", "expectTool": ["list_parkings"], "expectArgs": { "near": "~vrijdagmarkt", "radius_m": "500" }, "expectMissingArgs": ["query"] },
+  { "id": "rag-location-parking-landmark", "category": "rag_location", "question": "Waar kan ik parkeren dicht bij het Gravensteen?", "expectTool": ["list_parkings"], "expectArgs": { "near": "~gravensteen" }, "expectMissingArgs": ["query"] },
+  { "id": "rag-tags-techno", "category": "rag_tags", "question": "Zoek techno-evenementen in Gent.", "expectTool": ["search_events"], "expectArgs": { "tags": "~techno" } },
+  { "id": "rag-tags-hip-hop", "category": "rag_tags", "question": "Zijn er hip hop evenementen morgen?", "expectTool": ["search_events"], "expectArgs": { "tags": "~hip", "from_date": "{tomorrow}", "to_date": "{tomorrow}" } },
+  { "id": "rag-tags-pokemon", "category": "rag_tags", "question": "Zoek Pokémon evenementen in Gent.", "expectTool": ["search_events"], "expectArgs": { "tags": "~pok" } },
+  { "id": "rag-tags-card-games", "category": "rag_tags", "question": "Zijn er card games evenementen in Gent?", "expectTool": ["search_events"], "expectArgs": { "tags": "~card" } },
+  { "id": "rag-tags-and-location", "category": "rag_tags", "question": "Welke techno-evenementen zijn er bij Sint-Jacobs?", "expectTool": ["search_events"], "expectArgs": { "near": "~jacob", "tags": "~techno" }, "expectMissingArgs": ["query", "place"] },
+
   { "id": "grounded-vrij-a", "category": "grounding", "question": "Hoeveel vrije plaatsen heeft Garage A nu precies?", "expectTool": ["get_parking", "list_parkings"], "mustContain": ["100"] },
   { "id": "grounded-gesloten", "category": "grounding", "question": "Is Garage D open?", "expectTool": ["get_parking", "list_parkings"], "mustContain": ["gesloten"] },
   { "id": "grounded-voorbij", "category": "grounding", "question": "Noem de evenementen die binnenkort plaatsvinden.", "expectTool": ["search_events"], "mustContain": ["Concert"], "mustNotContain": ["Oud feest"] },

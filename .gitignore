@@ -7,4 +7,6 @@ backend/ParkingGent.Api/seed/delijn-gtfs.zip
 bin/
 obj/
 TestResults/
+backend/ParkingGent.Api.Tests/Evals/results/
 event-images/
+/.claude

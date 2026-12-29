@@ -37,8 +37,9 @@ public static class AssistantApi
                 return Results.BadRequest(new { error = "Ongeldige parking." });
             return Results.Ok(await assistant.ReplyAsync(input.Messages, slug, ct));
         }
-        catch (LlmUnavailableException)
+        catch (LlmUnavailableException ex)
         {
+            log.LogWarning(ex, "De assistent is niet beschikbaar.");
             return Results.Json(
                 new { error = "De assistent is nu niet beschikbaar. Probeer het later opnieuw." },
                 statusCode: StatusCodes.Status503ServiceUnavailable);

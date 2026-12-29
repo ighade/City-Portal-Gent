@@ -78,6 +78,38 @@ services:
       - "${PARKINGGENT_BIND_ADDRESS:-127.0.0.1}:5187:5000"
     restart: unless-stopped
 
+  # Draait bij elke "docker compose up" de backendtests op een wegwerpdatabank; de site wacht daar niet op.
+  # Krijgt bewust geen env_file: met een API-sleutel zouden de betaalde evals meedraaien.
+  startup-tests:
+    build:
+      context: ./backend
+      dockerfile: Tests.Dockerfile
+    container_name: parkinggent-startup-tests
+    depends_on:
+      tests-db:
+        condition: service_healthy
+    environment:
+      TEST_POSTGRES: Host=tests-db;Port=5432;Username=postgres;Password=pw
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      TZ: Europe/Brussels
+    restart: "no"
+
+  tests-db:
+    image: pgvector/pgvector:pg16
+    container_name: parkinggent-tests-db
+    # Stopt na een kwartier vanzelf, zodat de testdatabanken geen geheugen blijven bezetten.
+    entrypoint: ["timeout", "-s", "INT", "900", "docker-entrypoint.sh", "postgres"]
+    environment:
+      POSTGRES_PASSWORD: pw
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1"]
+      interval: 2s
+      retries: 60
+    restart: "no"
+
   # Alleen om lokaal te testen: vangt alle mail op en toont ze op http://localhost:8025.
   # Start niet mee met docker compose up; start met: docker compose --profile dev up -d mailpit
   mailpit:

@@ -6,6 +6,9 @@ import './tokens.css'
 import './app.css'
 import App from './App.tsx'
 import { AppProvider } from './context/AppContext.tsx'
+import { installErrorReporting } from './errorReporting.ts'
+
+installErrorReporting()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

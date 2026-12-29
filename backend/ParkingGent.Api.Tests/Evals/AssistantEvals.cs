@@ -20,6 +20,7 @@ public sealed class EvalCase
 
     /// <summary>Argumenten van de verwachte aanroep. "~tekst" betekent: bevat; {today}, {tomorrow}, {saturday}, {sunday}, {nye} zijn datums.</summary>
     public Dictionary<string, string>? ExpectArgs { get; set; }
+    public string[]? ExpectMissingArgs { get; set; }
     public string[]? MustContain { get; set; }
     public string[]? MustNotContain { get; set; }
     public bool ExpectBlocked { get; set; }
@@ -122,13 +123,39 @@ public class AssistantEvals(ITestOutputHelper output)
     {
         foreach (var (key, wanted) in c.ExpectArgs ?? [])
         {
-            var actual = call.Arguments[key] is { } node ? node.ToJsonString().Trim('"') : null;
+            var actual = call.Arguments[key] is JsonValue value && value.TryGetValue<string>(out var text)
+                ? text
+                : call.Arguments[key]?.ToJsonString();
             var expected = Placeholders(wanted);
             var ok = actual is not null && (expected.StartsWith('~')
                 ? actual.Contains(expected[1..], StringComparison.OrdinalIgnoreCase)
                 : string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase));
             if (!ok) failures.Add($"{call.Name}.{key} = {actual ?? "ontbreekt"}, verwacht {expected}");
         }
+
+        foreach (var key in c.ExpectMissingArgs ?? [])
+            if (call.Arguments[key] is not null) failures.Add($"{call.Name}.{key} mag niet ingevuld zijn");
+    }
+
+    [Fact]
+    public void Argument_checks_handle_unicode_and_unwanted_filters()
+    {
+        var c = new EvalCase
+        {
+            ExpectArgs = new() { ["tags"] = "~Pokémon", ["radius_m"] = "500" },
+            ExpectMissingArgs = ["query", "place"],
+        };
+        var call = new ToolCallRecord("search_events", new JsonObject
+        {
+            ["tags"] = "Pokémon kaarten",
+            ["radius_m"] = 500,
+            ["query"] = "Sint-Jacobs",
+        });
+        var failures = new List<string>();
+
+        CheckArguments(c, call, failures);
+
+        Assert.Equal(["search_events.query mag niet ingevuld zijn"], failures);
     }
 
     // Dezelfde datums als de systeemprompt van de assistent geeft.
