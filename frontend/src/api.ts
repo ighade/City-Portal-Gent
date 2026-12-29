@@ -194,6 +194,7 @@ export const api = {
     logout: () => call<void>('POST', '/api/admin/logout'),
     sync: () => call<SyncRun>('POST', '/api/admin/sync'),
     backfill: () => call<{ added: number }>('POST', '/api/admin/backfill'),
+    tagEvents: () => call<{ started: boolean; message: string }>('POST', '/api/admin/events/tag'),
     runs: (take = 50) => call<SyncRun[]>('GET', `/api/admin/runs?take=${take}`),
     streetTariffs: () => call<StreetTariffAdmin[]>('GET', '/api/admin/street-tariffs'),
     updateStreetTariffs: (rows: StreetTariffAdmin[]) =>

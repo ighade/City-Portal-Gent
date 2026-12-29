@@ -8,25 +8,50 @@ namespace ParkingGent.Api.Services.Chatbot;
 public sealed class LlmUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>
-/// Dunne laag over <c>POST /chat/completions</c> (OpenAI-formaat, zoals OpenRouter het spreekt). De assistent
+/// Dunne laag over <c>POST /chat/completions</c> (OpenAI-formaat, zoals OpenRouter het spreekt). Bij een 429 van de
+/// hoofdaanbieder (OpenRouter) gaat dezelfde aanvraag naar de reserve (Groq). De assistent
 /// werkt met berichten waarin de argumenten van een functieaanroep een object zijn; dit formaat wil er
 /// tekst van, en een <c>id</c> die het functieresultaat terugverwijst. Die vertaling gebeurt hier, in beide richtingen.
 /// </summary>
-public sealed class LlmClient(HttpClient http, IOptions<LlmOptions> options)
+public sealed class LlmClient(HttpClient http, IOptions<LlmOptions> options, ILogger<LlmClient> log)
 {
     public async Task<JsonObject> ChatAsync(IEnumerable<JsonNode> messages, JsonArray? tools, CancellationToken ct)
     {
         var o = options.Value;
-        if (string.IsNullOrWhiteSpace(o.ApiKey))
+        var hasPrimary = !string.IsNullOrWhiteSpace(o.ApiKey);
+        var hasFallback = !string.IsNullOrWhiteSpace(o.FallbackApiKey);
+        if (!hasPrimary && !hasFallback)
             throw new LlmUnavailableException("Er is geen API-sleutel voor het taalmodel ingesteld (Llm__ApiKey).");
 
+        var wireMessages = messages.Select(ToWire).ToArray();
+        var primary = new Provider(o.BaseUrl, o.ApiKey, o.Model, o.ReasoningEffort);
+        var fallback = new Provider(o.FallbackBaseUrl, o.FallbackApiKey, o.FallbackModel, o.FallbackReasoningEffort);
+
+        if (!hasPrimary) return await SendAsync(fallback, wireMessages, tools, ct);
+        try
+        {
+            return await SendAsync(primary, wireMessages, tools, ct);
+        }
+        catch (LlmRateLimitedException) when (hasFallback)
+        {
+            log.LogWarning("Limiet van {Primary} bereikt, ik schakel over op {Fallback}.", o.BaseUrl, o.FallbackBaseUrl);
+            return await SendAsync(fallback, wireMessages, tools, ct);
+        }
+        catch (LlmRateLimitedException ex)
+        {
+            throw new LlmUnavailableException(ex.Message, ex);
+        }
+    }
+
+    private async Task<JsonObject> SendAsync(Provider p, JsonNode[] messages, JsonArray? tools, CancellationToken ct)
+    {
         var body = new JsonObject
         {
-            ["model"] = o.Model,
+            ["model"] = p.Model,
             ["temperature"] = 0.2,
-            ["messages"] = new JsonArray(messages.Select(ToWire).ToArray()),
+            ["messages"] = new JsonArray(messages.Select(m => m.DeepClone()).ToArray()),
         };
-        if (!string.IsNullOrWhiteSpace(o.ReasoningEffort)) body["reasoning_effort"] = o.ReasoningEffort;
+        if (!string.IsNullOrWhiteSpace(p.ReasoningEffort)) body["reasoning_effort"] = p.ReasoningEffort;
         if (tools is { Count: > 0 })
         {
             body["tools"] = tools.DeepClone();
@@ -35,13 +60,20 @@ public sealed class LlmClient(HttpClient http, IOptions<LlmOptions> options)
 
         try
         {
-            using var res = await http.PostAsync("chat/completions", new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"), ct);
+            var req = new HttpRequestMessage(HttpMethod.Post, p.BaseUrl.TrimEnd('/') + "/chat/completions")
+            {
+                Content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
+            };
+            req.Headers.Authorization = new("Bearer", p.ApiKey);
+            using var res = await http.SendAsync(req, ct);
             var text = await res.Content.ReadAsStringAsync(ct);
             if (!res.IsSuccessStatusCode)
             {
                 // Het model schreef een kapotte functieaanroep; de assistent laat het dan nog eens proberen.
                 if ((int)res.StatusCode == 400 && text.Contains("tool_use_failed"))
                     return new JsonObject { ["role"] = "assistant", ["content"] = "" };
+                if ((int)res.StatusCode == 429)
+                    throw new LlmRateLimitedException($"Het taalmodel gaf 429: {Truncate(text, 300)}");
                 throw new LlmUnavailableException($"Het taalmodel gaf {(int)res.StatusCode}: {Truncate(text, 300)}");
             }
 
@@ -53,6 +85,11 @@ public sealed class LlmClient(HttpClient http, IOptions<LlmOptions> options)
             throw new LlmUnavailableException("Het taalmodel is niet bereikbaar.", ex);
         }
     }
+
+    private sealed record Provider(string BaseUrl, string? ApiKey, string Model, string? ReasoningEffort);
+
+    /// <summary>De aanbieder meldt dat de aanvraaglimiet bereikt is (429); de client probeert dan de reserve-aanbieder.</summary>
+    private sealed class LlmRateLimitedException(string message) : Exception(message);
 
     /// <summary>Het antwoord zonder extra velden, met de argumenten van functieaanroepen als object.</summary>
     private static JsonObject? FromWire(JsonObject? message)

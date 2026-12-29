@@ -65,6 +65,9 @@ services:
       Llm__BaseUrl: ${LLM_BASE_URL:-https://openrouter.ai/api/v1}
       Llm__Model: ${LLM_MODEL:-nvidia/nemotron-3.5-super-vl:free}
       Llm__ReasoningEffort: ${LLM_REASONING_EFFORT-} # leeg bij een model dat geen redeneerniveau kent; low/medium/high bij bv. openai/gpt-oss-120b
+      # Reserve bij een 429 van de hoofdaanbieder; GROQ_API_KEY komt uit .env. Zonder sleutel geen reserve.
+      Llm__FallbackBaseUrl: ${LLM_FALLBACK_BASE_URL:-https://api.groq.com/openai/v1}
+      Llm__FallbackModel: ${LLM_FALLBACK_MODEL:-llama-3.3-70b-versatile}
       # Het lokale model voor de tags van evenementen.
       Ollama__BaseUrl: http://ollama:11434
       Ollama__EmbeddingModel: ${OLLAMA_EMBEDDING_MODEL:-bge-m3} # meertalig model voor zoeken op betekenis

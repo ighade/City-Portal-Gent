@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using ParkingGent.Api.Data;
 using ParkingGent.Api.Domain;
 using ParkingGent.Api.Services;
+using ParkingGent.Api.Services.Events;
 
 namespace ParkingGent.Api.Endpoints;
 
@@ -69,6 +70,7 @@ public static class Api
         admin.MapPost("/logout", (Delegate)AdminLogout);
         admin.MapPost("/sync", ManualSync);
         admin.MapPost("/backfill", ManualBackfill);
+        admin.MapPost("/events/tag", StartTagging);
         admin.MapGet("/runs", Runs);
         admin.MapGet("/street-tariffs", StreetTariffs);
         admin.MapPut("/street-tariffs", UpdateStreetTariffs);
@@ -623,6 +625,34 @@ public static class Api
 
     private static async Task<IResult> ManualBackfill(Backfill backfill, CancellationToken ct)
         => Results.Ok(new { added = await backfill.RunAsync(ct) });
+
+    private static int taggingRunning;
+
+    // Een tagronde duurt op een CPU minuten: de aanvraag keert meteen terug en de ronde loopt op de achtergrond door.
+    private static IResult StartTagging(IServiceScopeFactory scopes, ILogger<EventTagger> log, IHostApplicationLifetime lifetime)
+    {
+        if (Interlocked.CompareExchange(ref taggingRunning, 1, 0) != 0)
+            return Results.Problem(detail: "Er loopt al een tagronde.", statusCode: StatusCodes.Status409Conflict);
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                bool more;
+                do
+                {
+                    using var scope = scopes.CreateScope();
+                    var (tagged, pending) = await scope.ServiceProvider.GetRequiredService<EventTagger>().RunOnceAsync(lifetime.ApplicationStopping);
+                    if (tagged > 0) log.LogInformation("{Count} evenement(en) van tags voorzien.", tagged);
+                    more = pending;
+                } while (more);
+                log.LogInformation("De handmatige tagronde is klaar.");
+            }
+            catch (Exception ex) { log.LogWarning(ex, "De handmatige tagronde liep vast."); }
+            finally { Interlocked.Exchange(ref taggingRunning, 0); }
+        });
+        return Results.Accepted(value: new { started = true, message = "Tagronde gestart." });
+    }
 
     private static async Task<IResult> Runs(AppDbContext db, int? take, CancellationToken ct)
         => Results.Ok(await db.Runs.AsNoTracking()

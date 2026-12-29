@@ -118,6 +118,20 @@ export function EventManagement() {
     }
   }
 
+  async function startTagging() {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try {
+      const result = await api.admin.tagEvents()
+      setMessage(`${result.message} De voortgang staat in de backendlog.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'De tagronde kon niet gestart worden.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <section className="card">
       <div className="card-title">
@@ -125,9 +139,12 @@ export function EventManagement() {
           <h2>Evenementen</h2>
           <p className="small muted">Voeg zelf een evenement toe aan de catalogus. Het verschijnt meteen in Events.</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setOpen((v) => !v)}>
-          {open ? 'Sluiten' : 'Evenement toevoegen'}
-        </button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn" disabled={busy} onClick={() => void startTagging()}>Tags nu bijwerken</button>
+          <button className="btn btn-primary" onClick={() => setOpen((v) => !v)}>
+            {open ? 'Sluiten' : 'Evenement toevoegen'}
+          </button>
+        </div>
       </div>
 
       {error && <p className="small note" role="alert">{error}</p>}

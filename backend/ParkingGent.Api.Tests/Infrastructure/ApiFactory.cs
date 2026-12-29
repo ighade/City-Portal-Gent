@@ -78,6 +78,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             ["Transit:AlertsUrl"] = "http://transit.test/alert",
             ["TransitImport:Enabled"] = "false",
             ["Llm:ApiKey"] = "test-key",
+            ["Llm:FallbackApiKey"] = "fallback-key",
+            ["Llm:FallbackBaseUrl"] = "http://fallback.test/v1",
         };
         Configure(settings);
         foreach (var (key, value) in settings) builder.UseSetting(key, value);

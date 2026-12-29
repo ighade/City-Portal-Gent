@@ -80,6 +80,7 @@ public class AdminEndpointsTests(AdminFactory factory) : IClassFixture<AdminFact
     [InlineData("GET", "/api/admin/whoami")]
     [InlineData("POST", "/api/admin/sync")]
     [InlineData("POST", "/api/admin/backfill")]
+    [InlineData("POST", "/api/admin/events/tag")]
     [InlineData("GET", "/api/admin/runs")]
     [InlineData("GET", "/api/admin/street-tariffs")]
     [InlineData("GET", "/api/admin/parkings")]

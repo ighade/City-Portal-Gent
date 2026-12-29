@@ -18,6 +18,16 @@ public sealed class LlmOptions
 
     public string? ApiKey { get; set; }
 
+    /// <summary>Reserve-aanbieder voor als de limiet van de hoofdaanbieder bereikt is (HTTP 429). Zonder sleutel is er geen reserve.</summary>
+    public string FallbackBaseUrl { get; set; } = "https://api.groq.com/openai/v1";
+
+    /// <summary>Moet functie-aanroepen ondersteunen.</summary>
+    public string FallbackModel { get; set; } = "llama-3.3-70b-versatile";
+
+    public string? FallbackReasoningEffort { get; set; }
+
+    public string? FallbackApiKey { get; set; }
+
     /// <summary>Hoe lang één antwoord hoogstens duurt, alle functie-aanroepen samen.</summary>
     public int TimeoutSeconds { get; set; } = 60;
 

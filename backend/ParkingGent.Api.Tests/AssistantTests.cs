@@ -49,6 +49,22 @@ public class AssistantTests(SeededFactory factory) : IClassFixture<SeededFactory
     }
 
     [Fact]
+    public async Task Rate_limited_primary_provider_falls_back_to_the_reserve_provider()
+    {
+        var client = Fresh(_ => StubHandler.Respond(HttpStatusCode.OK));
+        factory.Llm.Responder = request => request.RequestUri!.Host == "fallback.test"
+            ? Message(new { role = "assistant", content = "Via reserve." })
+            : StubHandler.Respond(HttpStatusCode.TooManyRequests, "rate limited");
+
+        var response = await Ask(client, new { role = "user", content = "Hallo" });
+
+        Assert.Equal("Via reserve.", (await response.JsonAsync()).GetProperty("reply").GetString());
+        var last = factory.Llm.Requests.Last();
+        Assert.Equal("fallback-key", last.Headers.Authorization!.Parameter);
+        Assert.Equal(2, factory.Llm.Requests.Count);
+    }
+
+    [Fact]
     public async Task Event_search_runs_on_the_server_and_feeds_the_model()
     {
         var client = Fresh(n => n == 0

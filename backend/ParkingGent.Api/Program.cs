@@ -49,6 +49,7 @@ builder.Services.Configure<LlmOptions>(builder.Configuration.GetSection(LlmOptio
 builder.Services.PostConfigure<LlmOptions>(o =>
 {
     if (string.IsNullOrWhiteSpace(o.ApiKey)) o.ApiKey = builder.Configuration["OPENROUTER_API_KEY"];
+    if (string.IsNullOrWhiteSpace(o.FallbackApiKey)) o.FallbackApiKey = builder.Configuration["GROQ_API_KEY"];
 });
 builder.Services.Configure<OllamaOptions>(builder.Configuration.GetSection(OllamaOptions.SectionName));
 builder.Services.Configure<EventTaggingOptions>(builder.Configuration.GetSection(EventTaggingOptions.SectionName));
@@ -146,11 +147,8 @@ builder.Services.AddScoped<TransitDepartures>();
 
 // Geen veerkrachtlaag en geen eigen tijdslimiet: een antwoord van een taalmodel duurt lang, en de
 // assistent bewaakt de totale duur zelf. Opnieuw proberen zou het model twee keer laten rekenen.
-builder.Services.AddHttpClient<LlmClient>((sp, c) =>
+builder.Services.AddHttpClient<LlmClient>(c =>
 {
-    var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<LlmOptions>>().Value;
-    c.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
-    if (!string.IsNullOrWhiteSpace(options.ApiKey)) c.DefaultRequestHeaders.Authorization = new("Bearer", options.ApiKey);
     c.Timeout = Timeout.InfiniteTimeSpan;
 });
 
